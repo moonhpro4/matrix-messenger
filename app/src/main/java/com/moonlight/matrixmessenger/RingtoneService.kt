@@ -41,7 +41,9 @@ class RingtoneService(private val kv: KvStore) {
     companion object {
         // Keep custom ringtones small so KV writes/reads stay fast on
         // older/slower hardware and connections.
-        const val MAX_RINGTONE_BYTES = 1024L * 1024 * 1024 // 1GB - matches Postgres TEXT column's practical ceiling
+        // 25MB raw -> ~34MB as base64, safely under the server's 50MB /kv value cap.
+        // (Big files use FileService, which supports up to 1GB.)
+        const val MAX_RINGTONE_BYTES = 25L * 1024 * 1024
 
         /**
          * Single source of truth for built-in ringtones — (display name,

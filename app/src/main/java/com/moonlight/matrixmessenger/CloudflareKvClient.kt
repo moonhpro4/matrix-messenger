@@ -20,13 +20,18 @@ interface KvStore {
 }
 
 /**
- * Talks to matrix-server, our open-source Railway-hosted backend
+ * Talks to matrix-server, our open-source Render-hosted backend
  * (https://github.com/moonhpro4/matrix-server), not Cloudflare's API or
  * the Cloudflare Worker directly. No API token exists in this app at all.
  */
 class CloudflareKvClient : KvStore {
 
-    private val serverBase = "https://matrix-server-app-v3-production.up.railway.app"
+    companion object {
+        /** The one place the backend URL lives. Used by CloudflareKvClient and FileService. */
+        const val SERVER_BASE = "https://matrix-server-69u5.onrender.com"
+    }
+
+    private val serverBase = SERVER_BASE
     private val workerBase = "$serverBase/kv/"
 
     /** Finds accounts whose username partially matches [query], across all subdomains. */
