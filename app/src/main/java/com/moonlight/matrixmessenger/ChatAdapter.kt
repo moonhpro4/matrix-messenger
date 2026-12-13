@@ -89,6 +89,14 @@ class ChatAdapter(
 
     override fun getItemCount() = items.size
 
+    /** Row position of the message with this id (or a sending item), or -1. */
+    fun positionOf(id: String?): Int {
+        if (id == null) return -1
+        return items.indexOfFirst {
+            (it is ChatItem.Msg && it.message.id == id) || (it is ChatItem.Sending && it.pending.localId == id)
+        }
+    }
+
     override fun getItemViewType(position: Int): Int = when (val item = items[position]) {
         is ChatItem.Day -> T_DAY
         is ChatItem.Sending -> if (item.pending.kind == Outbox.Kind.VOICE) T_VOICE else {

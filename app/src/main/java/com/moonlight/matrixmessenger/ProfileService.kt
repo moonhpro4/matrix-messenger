@@ -143,8 +143,14 @@ object Avatars {
         }
     }
 
-    /** Loads the name (and picture) in the background, then calls [onReady]. */
+    /**
+     * Loads the name (and picture) in the background, then calls [onReady].
+     * Does nothing if it was fetched in the last few minutes.
+     */
     fun prefetch(identity: String, onReady: () -> Unit) {
+        val last = checked[identity] ?: 0L
+        if (System.currentTimeMillis() - last < 5 * 60 * 1000) return
+        checked[identity] = System.currentTimeMillis()
         scope.launch {
             val profile = try { withContext(Dispatchers.IO) { service.get(identity) } } catch (e: Exception) { null }
             if (profile != null) {

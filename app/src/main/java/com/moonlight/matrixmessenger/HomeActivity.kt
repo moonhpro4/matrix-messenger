@@ -59,13 +59,15 @@ class HomeActivity : AppCompatActivity() {
 
     private var chats: List<Row> = emptyList()
     private var searchJob: Job? = null
-    private var polling = true
+    private var pollJob: Job? = null
 
     private val playerListener: () -> Unit = { updateMiniPlayer() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        AccountSync.applyRestoredTheme(this)
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
+        AccountSync.applyRestoredLanguage()
 
         currentUsername = intent.getStringExtra("username") ?: SessionManager.getSession(this) ?: "unknown"
 
@@ -107,12 +109,12 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        polling = true
         VoicePlayer.addListener(playerListener)
         updateMiniPlayer()
         LocalMedia.listener = null
-        lifecycleScope.launch {
-            while (polling) {
+        pollJob?.cancel()
+        pollJob = lifecycleScope.launch {
+            while (true) {
                 loadChats()
                 delay(10_000)
             }
@@ -121,7 +123,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onPause() {
         super.onPause()
-        polling = false
+        pollJob?.cancel()
         VoicePlayer.removeListener(playerListener)
     }
 

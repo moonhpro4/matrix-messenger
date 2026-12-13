@@ -53,8 +53,27 @@ object LocalMedia {
     fun fileFor(context: Context, fileId: String, name: String): File =
         File(dir(context), "${fileId}_${safeName(name)}")
 
-    fun find(context: Context, fileId: String): File? =
-        dir(context).listFiles()?.firstOrNull { it.name.startsWith(fileId + "_") && !it.name.endsWith(".part") }
+    /** fileId -> file on this phone. Filled once from the folder, then kept up to date. */
+    private val index = ConcurrentHashMap<String, File>()
+    @Volatile private var indexed = false
+
+    private fun ensureIndex(context: Context) {
+        if (indexed) return
+        synchronized(this) {
+            if (indexed) return
+            dir(context).listFiles()?.forEach { f ->
+                if (!f.name.endsWith(".part") && f.name.contains("_")) index[f.name.substringBefore("_")] = f
+            }
+            indexed = true
+        }
+    }
+
+    fun find(context: Context, fileId: String): File? {
+        ensureIndex(context)
+        val f = index[fileId] ?: return null
+        if (!f.exists()) { index.remove(fileId); return null }
+        return f
+    }
 
     fun voiceFileFor(context: Context, fileId: String): File = fileFor(context, fileId, "voice.m4a")
 
@@ -81,6 +100,7 @@ object LocalMedia {
     /** Deletes the file from this phone only, and remembers that the person did it. */
     fun deleteFromPhone(context: Context, fileId: String) {
         find(context, fileId)?.delete()
+        index.remove(fileId)
         addToSet(context, KEY_DELETED, fileId)
         notifyChanged()
     }
@@ -92,6 +112,7 @@ object LocalMedia {
             temp.copyTo(dest, overwrite = true)
             temp.delete()
         }
+        index[fileId] = dest
         return dest
     }
 
@@ -117,6 +138,7 @@ object LocalMedia {
                     val now = System.currentTimeMillis()
                     if (now - lastPing > 250) { lastPing = now; notifyChanged() }
                 }
+                index[fileId] = dest
                 try { FileService.ack(fileId) } catch (e: Exception) { /* server will expire it anyway */ }
             } catch (e: FileService.FileGoneException) {
                 addToSet(app, KEY_GONE, fileId)
