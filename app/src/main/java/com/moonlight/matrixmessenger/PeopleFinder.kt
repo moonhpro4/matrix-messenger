@@ -28,12 +28,13 @@ class PeopleFinder(private val kv: CloudflareKvClient) {
 
         if (q.contains("@")) {
             val id = Identity.parse(q) ?: return Result.NotFound("Use the form username@subdomain, e.g. bob@matrix.fun.")
-            return if (userExists(id.full())) Result.Person(id.full())
+            // The official account can message people, but nobody can look it up.
+            return if (!AuthService.isOfficialAccount(id.full()) && userExists(id.full())) Result.Person(id.full())
             else Result.NotFound("No one is called ${id.username} on ${id.subdomain}.")
         }
 
-        val isPreset = q in SubdomainService.PRESET_SUBDOMAINS || q == SubdomainService.OFFICIAL_SUBDOMAIN
-        if (isPreset) return Result.PublicSubdomain(q)
+        if (q == SubdomainService.OFFICIAL_SUBDOMAIN) return Result.NotFound("There's no subdomain called \"$q\".")
+        if (q in SubdomainService.PRESET_SUBDOMAINS) return Result.PublicSubdomain(q)
 
         val record = subdomains.get(q)
         if (record == null) {

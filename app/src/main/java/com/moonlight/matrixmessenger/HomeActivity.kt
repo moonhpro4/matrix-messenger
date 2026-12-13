@@ -132,6 +132,7 @@ class HomeActivity : AppCompatActivity() {
         menu.menu.add(0, 1, 0, "Edit profile")
         menu.menu.add(0, 2, 1, "Backups")
         menu.menu.add(0, 3, 2, "Settings")
+        menu.menu.add(0, 4, 3, "Log out")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> startActivity(Intent(this, WelcomeActivity::class.java).apply {
@@ -140,6 +141,15 @@ class HomeActivity : AppCompatActivity() {
                 })
                 2 -> startActivity(Intent(this, BackupsActivity::class.java).putExtra("username", currentUsername))
                 3 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername))
+                4 -> AlertDialog.Builder(this)
+                    .setTitle("Log out?")
+                    .setMessage("Your chats stay saved on your account. Log back in any time to get them.")
+                    .setPositiveButton("Log out") { _, _ ->
+                        AccountSync.pushSettings(this, currentUsername)
+                        SessionManager.logOut(this)
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
             }
             true
         }
@@ -216,7 +226,7 @@ class HomeActivity : AppCompatActivity() {
                     }
                 } else {
                     val found = withContext(Dispatchers.IO) { kv.searchAccounts(q) }
-                    found.filter { f -> f != currentUsername && chats.none { it.identity == f } }
+                    found.filter { f -> f != currentUsername && !AuthService.isOfficialAccount(f) && chats.none { it.identity == f } }
                         .forEach { extra.add(Row(it, "Tap to start chatting", 0, Row.Kind.NEW_PERSON)) }
                 }
             } catch (e: Exception) { /* offline: show local matches only */ }
