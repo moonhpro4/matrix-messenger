@@ -1,18 +1,18 @@
 package com.moonlight.matrixmessenger
 
-import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.TextView
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
-import kotlinx.coroutines.CoroutineScope
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.BufferedReader
-import java.io.InputStreamReader
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class BackupsActivity : AppCompatActivity() {
 
@@ -20,13 +20,12 @@ class BackupsActivity : AppCompatActivity() {
     private val contactService = ContactService(kv)
     private val messageService = MessageService(kv)
     private val backupService = BackupService(kv, contactService, messageService)
-    private val scope = CoroutineScope(Dispatchers.Main)
 
     private lateinit var currentUsername: String
     private lateinit var statusText: TextView
 
     private val createDocumentLauncher =
-        registerForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
+        registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
             if (uri != null) writeBackupToUri(uri)
         }
 
@@ -39,32 +38,30 @@ class BackupsActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_backups)
 
-        currentUsername = intent.getStringExtra("username") ?: "unknown"
+        currentUsername = intent.getStringExtra("username") ?: SessionManager.getSession(this) ?: "unknown"
         statusText = findViewById(R.id.statusText)
 
         findViewById<Button>(R.id.downloadBackupButton).setOnClickListener {
-            val fileName = "matrix-messenger-backup-$currentUsername-${System.currentTimeMillis()}.txt"
-            createDocumentLauncher.launch(fileName)
+            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+            createDocumentLauncher.launch("matrix-backup-${currentUsername.replace("@", "-at-")}-$date.mxb")
         }
-
         findViewById<Button>(R.id.loadBackupButton).setOnClickListener {
-            openDocumentLauncher.launch(arrayOf("text/plain"))
+            openDocumentLauncher.launch(arrayOf("*/*"))
         }
+        findViewById<Button>(R.id.cloudSaveButton).setOnClickListener { saveToCloud() }
+        findViewById<Button>(R.id.cloudRestoreButton).setOnClickListener { restoreFromCloud() }
     }
 
     private fun writeBackupToUri(uri: Uri) {
-        statusText.text = "Generating backup..."
-        scope.launch {
+        statusText.text = "Compressing your backup…"
+        lifecycleScope.launch {
             try {
-                val backupText = withContext(Dispatchers.IO) {
-                    backupService.generateBackup(currentUsername)
-                }
-                withContext(Dispatchers.IO) {
-                    contentResolver.openOutputStream(uri)?.use { out ->
-                        out.write(backupText.toByteArray(Charsets.UTF_8))
+                val bytes = withContext(Dispatchers.IO) {
+                    backupService.exportFile(currentUsername).also { data ->
+                        contentResolver.openOutputStream(uri)?.use { it.write(data) }
                     }
                 }
-                statusText.text = "Backup saved."
+                statusText.text = "Backup saved (${MessageContent.formatSize(bytes.size.toLong())})."
             } catch (e: Exception) {
                 statusText.text = "Failed to save backup: ${e.message}"
             }
@@ -72,20 +69,43 @@ class BackupsActivity : AppCompatActivity() {
     }
 
     private fun readBackupFromUri(uri: Uri) {
-        statusText.text = "Loading backup..."
-        scope.launch {
+        statusText.text = "Loading backup…"
+        lifecycleScope.launch {
             try {
-                val backupText = withContext(Dispatchers.IO) {
-                    contentResolver.openInputStream(uri)?.use { input ->
-                        BufferedReader(InputStreamReader(input, Charsets.UTF_8)).readText()
-                    } ?: ""
-                }
                 val result = withContext(Dispatchers.IO) {
-                    backupService.loadBackup(currentUsername, backupText)
+                    val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
+                    backupService.loadBackup(currentUsername, backupService.decompress(bytes))
                 }
                 statusText.text = if (result.success) result.username else result.errorMessage
             } catch (e: Exception) {
                 statusText.text = "Failed to load backup: ${e.message}"
+            }
+        }
+    }
+
+    private fun saveToCloud() {
+        statusText.text = "Saving to the Matrix server…"
+        lifecycleScope.launch {
+            try {
+                val saved = withContext(Dispatchers.IO) { backupService.saveToCloud(currentUsername) }
+                statusText.text = when (saved) {
+                    BackupService.Saved.FULL -> "Saved. Logging in on a new phone will bring everything back."
+                    BackupService.Saved.CONTACTS_ONLY -> "The server is full, so only your contacts were saved. Export a backup file to keep your messages too."
+                }
+            } catch (e: Exception) {
+                statusText.text = "Couldn't save to the server: ${e.message}"
+            }
+        }
+    }
+
+    private fun restoreFromCloud() {
+        statusText.text = "Restoring…"
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) { backupService.restoreFromCloud(currentUsername) }
+                statusText.text = if (result.success) result.username else result.errorMessage
+            } catch (e: Exception) {
+                statusText.text = "Couldn't restore: ${e.message}"
             }
         }
     }

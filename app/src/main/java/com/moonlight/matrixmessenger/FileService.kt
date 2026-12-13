@@ -6,18 +6,24 @@ import android.provider.OpenableColumns
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Sends and receives files (photos, videos, APKs, archives... up to 2 GB).
+ * Sends and receives files (photos, videos, APKs, audio, archives... up to 2 GB).
  *
- * Files are NOT stored in the chat message and do NOT pass through the
- * server's memory. The flow is:
- *   1. ask matrix-server for a one-time upload URL   (POST /files/init)
- *   2. stream the file straight to cloud storage      (PUT <uploadUrl>)
- *   3. tell the server it finished                    (POST /files/:id/complete)
- * The chat message then only carries a small [FileRef].
+ * Files are not hosted. The sender uploads the file to matrix-server in
+ * chunks, the recipient's app downloads it as soon as it sees the message,
+ * then tells the server (ack) and the server deletes its copy. After that
+ * the file only exists on the two phones (see [LocalMedia]).
+ *
+ *   1. POST /files/init                 -> fileId, chunkSize
+ *   2. PUT  /files/:id/chunk?offset=N   (repeat; resumes after a dropped connection)
+ *   3. POST /files/:id/complete
+ *   4. GET  /files/:id/download         (recipient)
+ *   5. POST /files/:id/ack              (recipient: server deletes its copy)
  *
  * All functions block — call them from a background thread / coroutine.
  */
@@ -25,29 +31,8 @@ object FileService {
 
     const val MAX_FILE_BYTES = 2048L * 1024 * 1024 // 2 GB (matches MAX_FILE_BYTES on the server)
 
-    /** The lightweight reference that goes inside a chat message. */
-    data class FileRef(
-        val fileId: String,
-        val filename: String,
-        val mimetype: String,
-        val size: Long
-    ) {
-        /** Compact text form to embed in a message: "[[FILE:id|name|mime|size]]" */
-        fun toMessageText(): String =
-            "$FILE_MARKER${fileId}|${filename.replace("|", "_")}|${mimetype}|${size}]]"
-
-        companion object {
-            fun fromMessageText(text: String): FileRef? {
-                if (!text.startsWith(FILE_MARKER) || !text.endsWith("]]")) return null
-                val parts = text.removePrefix(FILE_MARKER).removeSuffix("]]").split("|")
-                if (parts.size != 4) return null
-                val size = parts[3].toLongOrNull() ?: return null
-                return FileRef(parts[0], parts[1], parts[2], size)
-            }
-        }
-    }
-
-    const val FILE_MARKER = "[[FILE:"
+    /** Thrown when the server no longer has the file (already delivered, expired or lost). */
+    class FileGoneException : IOException("This file is no longer on the server")
 
     private val base get() = CloudflareKvClient.SERVER_BASE
 
@@ -70,76 +55,102 @@ object FileService {
     }
 
     /**
-     * Uploads [uri] and returns the reference to put in the message.
+     * Uploads a local [file] and returns its server fileId.
      * [onProgress] gets (bytesSent, totalBytes).
      */
     fun upload(
-        context: Context,
-        uri: Uri,
-        mimetypeHint: String? = null,
+        file: File,
+        name: String,
+        mime: String,
         onProgress: (Long, Long) -> Unit = { _, _ -> }
-    ): FileRef {
-        val (name, size) = describe(context, uri)
-        require(size > 0) { "Could not read the file size" }
+    ): String {
+        val size = file.length()
+        require(size > 0) { "The file is empty" }
         require(size <= MAX_FILE_BYTES) { "File is too large (max 2 GB)" }
-        val mime = mimetypeHint ?: context.contentResolver.getType(uri) ?: "application/octet-stream"
 
-        // 1. init
-        val initBody = JSONObject()
-            .put("filename", name).put("mimetype", mime).put("size", size).toString()
-        val init = JSONObject(postJson("$base/files/init", initBody))
+        val initBody = JSONObject().put("filename", name).put("mimetype", mime).put("size", size).toString()
+        val init = JSONObject(request("POST", "$base/files/init", initBody.toByteArray(), "application/json"))
         val fileId = init.getString("fileId")
-        val uploadUrl = init.getString("uploadUrl")
-        val headers = init.optJSONObject("uploadHeaders")
+        val chunkSize = init.optLong("chunkSize", 8L * 1024 * 1024).coerceAtLeast(64L * 1024)
 
-        // 2. stream straight to storage (never loads the whole file into memory)
-        val conn = URL(uploadUrl).openConnection() as HttpURLConnection
+        RandomAccessFile(file, "r").use { raf ->
+            var offset = 0L
+            var failures = 0
+            val buf = ByteArray(chunkSize.toInt())
+            while (offset < size) {
+                val len = minOf(chunkSize, size - offset).toInt()
+                raf.seek(offset)
+                raf.readFully(buf, 0, len)
+                try {
+                    val resp = JSONObject(putChunk(fileId, offset, buf, len))
+                    offset = resp.getLong("received")
+                    failures = 0
+                    onProgress(offset, size)
+                } catch (e: ChunkOutOfStepException) {
+                    offset = e.received // server tells us where to carry on
+                } catch (e: FileGoneException) {
+                    throw e
+                } catch (e: IOException) {
+                    // Dropped connection: wait a moment, ask the server how much
+                    // it has, and resume from there.
+                    if (++failures > 6) throw e
+                    Thread.sleep(1500L * failures)
+                    offset = status(fileId)?.optLong("received", offset) ?: offset
+                }
+            }
+        }
+        request("POST", "$base/files/$fileId/complete", ByteArray(0), "application/json")
+        return fileId
+    }
+
+    private class ChunkOutOfStepException(val received: Long) : IOException("out of step")
+
+    private fun putChunk(fileId: String, offset: Long, buf: ByteArray, len: Int): String {
+        val conn = URL("$base/files/$fileId/chunk?offset=$offset").openConnection() as HttpURLConnection
         try {
             conn.requestMethod = "PUT"
             conn.doOutput = true
             conn.connectTimeout = API_TIMEOUT_MS
             conn.readTimeout = API_TIMEOUT_MS
-            conn.setFixedLengthStreamingMode(size)
-            headers?.keys()?.forEach { k -> conn.setRequestProperty(k, headers.getString(k)) }
-            context.contentResolver.openInputStream(uri)!!.use { input ->
-                conn.outputStream.use { out ->
-                    val buf = ByteArray(64 * 1024)
-                    var sent = 0L
-                    while (true) {
-                        val n = input.read(buf)
-                        if (n < 0) break
-                        out.write(buf, 0, n)
-                        sent += n
-                        onProgress(sent, size)
-                    }
-                }
-            }
+            conn.setRequestProperty("Content-Type", "application/octet-stream")
+            conn.setFixedLengthStreamingMode(len)
+            conn.outputStream.use { it.write(buf, 0, len) }
             val code = conn.responseCode
-            if (code !in 200..299) {
-                val err = conn.errorStream?.bufferedReader()?.readText() ?: ""
-                throw RuntimeException("Upload failed ($code): $err")
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
+                ?.bufferedReader()?.readText() ?: ""
+            when {
+                code in 200..299 -> return text
+                code == 409 && text.contains("received") ->
+                    throw ChunkOutOfStepException(JSONObject(text).getLong("received"))
+                code == 410 -> throw FileGoneException()
+                else -> throw IOException("Upload failed ($code): $text")
             }
         } finally {
             conn.disconnect()
         }
-
-        // 3. complete
-        postJson("$base/files/$fileId/complete", "")
-        return FileRef(fileId, name, mime, size)
     }
 
-    /** Downloads a file to [dest]. Redirects to storage are followed automatically. */
-    fun download(ref: FileRef, dest: File, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
-        val conn = URL("$base/files/${ref.fileId}/download").openConnection() as HttpURLConnection
+    private fun status(fileId: String): JSONObject? = try {
+        JSONObject(request("GET", "$base/files/$fileId/status", null, null))
+    } catch (e: Exception) {
+        null
+    }
+
+    /**
+     * Downloads [fileId] into [dest]. Writes to a temporary file first so a
+     * half-finished download is never mistaken for the real file.
+     */
+    fun download(fileId: String, dest: File, expectedSize: Long, onProgress: (Long, Long) -> Unit = { _, _ -> }) {
+        val part = File(dest.parentFile, dest.name + ".part")
+        val conn = URL("$base/files/$fileId/download").openConnection() as HttpURLConnection
         try {
             conn.connectTimeout = API_TIMEOUT_MS
             conn.readTimeout = API_TIMEOUT_MS
-            conn.instanceFollowRedirects = true
-            if (conn.responseCode !in 200..299) {
-                throw RuntimeException("Download failed (${conn.responseCode})")
-            }
+            val code = conn.responseCode
+            if (code == 410 || code == 404) throw FileGoneException()
+            if (code !in 200..299) throw IOException("Download failed ($code)")
             conn.inputStream.use { input ->
-                FileOutputStream(dest).use { out ->
+                FileOutputStream(part).use { out ->
                     val buf = ByteArray(64 * 1024)
                     var got = 0L
                     while (true) {
@@ -147,41 +158,54 @@ object FileService {
                         if (n < 0) break
                         out.write(buf, 0, n)
                         got += n
-                        onProgress(got, ref.size)
+                        onProgress(got, expectedSize)
                     }
                 }
             }
+            if (expectedSize > 0 && part.length() != expectedSize) {
+                part.delete()
+                throw IOException("Download was cut off, will retry")
+            }
+            if (!part.renameTo(dest)) {
+                part.copyTo(dest, overwrite = true)
+                part.delete()
+            }
         } finally {
             conn.disconnect()
+            if (part.exists() && !dest.exists()) part.delete()
         }
     }
 
-    /** Removes the file from server storage. */
+    /** Recipient has the file: the server deletes its copy. */
+    fun ack(fileId: String) {
+        request("POST", "$base/files/$fileId/ack", ByteArray(0), "application/json")
+    }
+
+    /** Removes the file from the server (e.g. sender cancels). */
     fun delete(fileId: String) {
-        val conn = URL("$base/files/$fileId").openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "DELETE"
-            conn.connectTimeout = API_TIMEOUT_MS
-            conn.readTimeout = API_TIMEOUT_MS
-            conn.responseCode
-        } finally {
-            conn.disconnect()
-        }
+            request("DELETE", "$base/files/$fileId", null, null)
+        } catch (e: Exception) { /* best effort */ }
     }
 
-    private fun postJson(url: String, body: String): String {
+    private fun request(method: String, url: String, body: ByteArray?, contentType: String?): String {
         val conn = URL(url).openConnection() as HttpURLConnection
         try {
-            conn.requestMethod = "POST"
-            conn.doOutput = true
+            conn.requestMethod = method
             conn.connectTimeout = API_TIMEOUT_MS
             conn.readTimeout = API_TIMEOUT_MS
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            if (body != null) {
+                conn.doOutput = true
+                if (contentType != null) conn.setRequestProperty("Content-Type", contentType)
+                conn.setFixedLengthStreamingMode(body.size)
+                conn.outputStream.use { it.write(body) }
+            }
             val code = conn.responseCode
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.readText() ?: ""
-            if (code !in 200..299) throw RuntimeException("Server error ($code): $text")
+            if (code == 410) throw FileGoneException()
+            if (code == 507) throw IOException("The server is out of space right now. Try again later.")
+            if (code !in 200..299) throw IOException("Server error ($code): $text")
             return text
         } finally {
             conn.disconnect()

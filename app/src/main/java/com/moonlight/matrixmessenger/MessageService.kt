@@ -85,6 +85,11 @@ class MessageService(private val kv: KvStore) {
         return decodeMessages(json)
     }
 
+    /** Writes a whole conversation back at once (used when restoring a backup). */
+    fun replaceConversation(userA: String, userB: String, messages: List<ChatMessage>) {
+        kv.put(conversationKey(userA, userB), encodeMessages(messages))
+    }
+
     /**
      * For polling: returns only messages newer than [sinceTimestamp].
      */

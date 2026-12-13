@@ -1,14 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent"
+    android:layout_height="match_parent">
+
+<LinearLayout
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:padding="16dp">
+    android:padding="20dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:text="Backups"
+        android:textColor="@color/wa_text"
         android:textSize="24sp"
         android:textStyle="bold"
         android:layout_marginBottom="8dp" />
@@ -16,28 +21,40 @@
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:text="A backup is a single text file with every contact and every message on your account."
-        android:textSize="13sp"
-        android:textColor="#888888"
+        android:text="A backup holds every contact and message on your account, compressed down to a few KB. Matrix also keeps a save file on the server and refreshes it every day, so logging in on a new phone brings everything back. If the server is full, only your contacts are saved."
+        android:textSize="14sp"
+        android:textColor="@color/wa_text_secondary"
         android:layout_marginBottom="24dp" />
 
     <Button
         android:id="@+id/downloadBackupButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Download Backup"
+        style="@style/WaPrimaryButton"
+        android:text="Export backup file"
         android:layout_marginBottom="12dp" />
 
     <Button
         android:id="@+id/loadBackupButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Load a Backup" />
+        style="@style/WaPrimaryButton"
+        android:text="Load a backup file"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/cloudSaveButton"
+        style="@style/WaPrimaryButton"
+        android:text="Save to the Matrix server now"
+        android:layout_marginBottom="12dp" />
+
+    <Button
+        android:id="@+id/cloudRestoreButton"
+        style="@style/WaPrimaryButton"
+        android:text="Restore from the Matrix server" />
 
     <TextView
         android:id="@+id/statusText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:textColor="@color/wa_text"
         android:layout_marginTop="16dp" />
 
 </LinearLayout>
+</ScrollView>

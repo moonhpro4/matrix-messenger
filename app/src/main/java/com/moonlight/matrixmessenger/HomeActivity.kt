@@ -4,136 +4,392 @@ import android.content.Intent
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.widget.*
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.widget.EditText
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.PopupMenu
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import kotlinx.coroutines.CoroutineScope
+import androidx.lifecycle.lifecycleScope
+import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
+/**
+ * Chat list, WhatsApp style: picture, name, last message and time, newest
+ * first. The green button starts a new chat by subdomain or address.
+ */
 class HomeActivity : AppCompatActivity() {
 
     private val kv = CloudflareKvClient()
     private val contactService = ContactService(kv)
+    private val messageService = MessageService(kv)
     private val authService = AuthService(kv)
-    private val scope = CoroutineScope(Dispatchers.Main)
+    private val finder = PeopleFinder(kv)
 
     private lateinit var currentUsername: String
-    private lateinit var contactsList: ListView
-    private var allContacts: List<String> = emptyList()
-    private var displayedRows: List<String> = emptyList()
+    private lateinit var list: RecyclerView
+    private val adapter = RowsAdapter()
+
+    /** One row: an existing chat, or a search result you can tap to start one. */
+    data class Row(
+        val identity: String,
+        val preview: String,
+        val time: Long,
+        val kind: Kind = Kind.CHAT
+    ) {
+        enum class Kind { CHAT, NEW_PERSON, PUBLIC_SUBDOMAIN, INFO }
+    }
+
+    private var chats: List<Row> = emptyList()
+    private var searchJob: Job? = null
+    private var polling = true
+
+    private val playerListener: () -> Unit = { updateMiniPlayer() }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_home)
 
-        currentUsername = intent.getStringExtra("username") ?: "unknown"
+        currentUsername = intent.getStringExtra("username") ?: SessionManager.getSession(this) ?: "unknown"
 
-        findViewById<TextView>(R.id.welcomeText).text = "Welcome, $currentUsername"
-        contactsList = findViewById(R.id.contactsList)
+        list = findViewById(R.id.contactsList)
+        list.layoutManager = LinearLayoutManager(this)
+        list.adapter = adapter
 
-        findViewById<android.widget.ImageButton>(R.id.settingsButton).setOnClickListener {
-            val intent = Intent(this, SettingsActivity::class.java)
-            intent.putExtra("username", currentUsername)
-            startActivity(intent)
-        }
+        findViewById<View>(R.id.settingsButton).setOnClickListener { showMenu(it) }
+        findViewById<View>(R.id.newChatButton).setOnClickListener { showNewChatDialog() }
 
         val searchInput = findViewById<EditText>(R.id.searchInput)
+        findViewById<View>(R.id.searchButton).setOnClickListener {
+            if (searchInput.visibility == View.VISIBLE) {
+                searchInput.setText("")
+                searchInput.visibility = View.GONE
+                hideKeyboard(searchInput)
+            } else {
+                searchInput.visibility = View.VISIBLE
+                searchInput.requestFocus()
+                (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .showSoftInput(searchInput, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
         searchInput.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                onSearchQueryChanged(s.toString())
-            }
-            override fun afterTextChanged(s: Editable?) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) { onSearch(s.toString()) }
         })
 
-        loadContacts()
+        findViewById<View>(R.id.miniPlayPause).setOnClickListener {
+            if (VoicePlayer.isPlaying) VoicePlayer.pause() else VoicePlayer.resume()
+        }
+        findViewById<View>(R.id.miniClose).setOnClickListener { VoicePlayer.stop() }
+        findViewById<View>(R.id.miniSpeed).setOnClickListener { VoicePlayer.cycleSpeed(this) }
+
+        Avatars.prefetch(currentUsername) {}
+        AccountSync.autoSaveIfDue(this, currentUsername)
     }
 
-    private fun loadContacts() {
-        scope.launch {
-            try {
-                allContacts = withContext(Dispatchers.IO) {
-                    contactService.listContacts(currentUsername)
-                }
-                onSearchQueryChanged(findViewById<EditText>(R.id.searchInput).text.toString())
-            } catch (e: Exception) {
-                Toast.makeText(this@HomeActivity, "Couldn't load contacts — check your connection", Toast.LENGTH_SHORT).show()
+    override fun onResume() {
+        super.onResume()
+        polling = true
+        VoicePlayer.addListener(playerListener)
+        updateMiniPlayer()
+        LocalMedia.listener = null
+        lifecycleScope.launch {
+            while (polling) {
+                loadChats()
+                delay(10_000)
             }
         }
     }
 
-    private fun onSearchQueryChanged(query: String) {
-        val trimmed = query.trim().lowercase()
+    override fun onPause() {
+        super.onPause()
+        polling = false
+        VoicePlayer.removeListener(playerListener)
+    }
 
-        if (trimmed.isBlank()) {
-            renderRows(allContacts, emptyList())
+    override fun onStop() {
+        super.onStop()
+        AccountSync.pushSettings(this, currentUsername)
+    }
+
+    private fun showMenu(anchor: View) {
+        val menu = PopupMenu(this, anchor)
+        menu.menu.add(0, 1, 0, "Edit profile")
+        menu.menu.add(0, 2, 1, "Backups")
+        menu.menu.add(0, 3, 2, "Settings")
+        menu.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                1 -> startActivity(Intent(this, WelcomeActivity::class.java).apply {
+                    putExtra("username", currentUsername)
+                    putExtra("editOnly", true)
+                })
+                2 -> startActivity(Intent(this, BackupsActivity::class.java).putExtra("username", currentUsername))
+                3 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername))
+            }
+            true
+        }
+        menu.show()
+    }
+
+    // ---------------- chat list ----------------
+
+    private suspend fun loadChats() {
+        try {
+            val contacts = withContext(Dispatchers.IO) { contactService.listContacts(currentUsername) }
+            val rows = withContext(Dispatchers.IO) {
+                contacts.map { contact ->
+                    async {
+                        val msgs = try { messageService.getAllMessages(currentUsername, contact) } catch (e: Exception) { emptyList() }
+                        // Files are delivered straight away: start downloading
+                        // anything new even before the chat is opened.
+                        msgs.takeLast(20).filter { it.from != currentUsername }.forEach { m ->
+                            when (val c = MessageContent.parse(m.text)) {
+                                is MessageContent.Voice -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, "voice.m4a", c.size)
+                                is MessageContent.File -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, c.name, c.size)
+                                else -> {}
+                            }
+                        }
+                        val last = msgs.lastOrNull()
+                        val preview = when {
+                            last == null -> "Tap to start chatting"
+                            last.from == currentUsername -> "You: " + MessageContent.preview(last.text)
+                            else -> MessageContent.preview(last.text)
+                        }
+                        Row(contact, preview, last?.timestamp ?: 0L)
+                    }
+                }.awaitAll()
+            }
+            chats = rows.sortedByDescending { it.time }
+            if (findViewById<EditText>(R.id.searchInput).text.isBlank()) showRows(chats)
+            chats.forEach { r -> Avatars.prefetch(r.identity) { adapter.notifyDataSetChanged() } }
+        } catch (e: Exception) {
+            if (chats.isEmpty()) Toast.makeText(this, "Couldn't load chats — check your connection", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun showRows(rows: List<Row>) {
+        adapter.rows = rows
+        adapter.notifyDataSetChanged()
+        findViewById<View>(R.id.emptyText).visibility =
+            if (rows.isEmpty() && findViewById<EditText>(R.id.searchInput).text.isBlank()) View.VISIBLE else View.GONE
+    }
+
+    // ---------------- search ----------------
+
+    private fun onSearch(raw: String) {
+        val q = raw.trim().lowercase()
+        searchJob?.cancel()
+        if (q.isBlank()) {
+            showRows(chats)
             return
         }
-
-        val matchingContacts = allContacts.filter { it.contains(trimmed) }
-
-        scope.launch {
-            try {
-                val serverResults = withContext(Dispatchers.IO) { kv.searchAccounts(trimmed) }
-                val newResults = serverResults.filter { !allContacts.contains(it) && it != currentUsername }
-                renderRows(matchingContacts, newResults)
-            } catch (e: Exception) {
-                renderRows(matchingContacts, emptyList())
-            }
+        val local = chats.filter {
+            it.identity.contains(q) || Avatars.displayName(it.identity).lowercase().contains(q)
         }
-    }
-
-    private fun renderRows(contactMatches: List<String>, newResults: List<String>) {
-        scope.launch {
+        showRows(local)
+        searchJob = lifecycleScope.launch {
+            delay(350) // wait until they stop typing
+            val extra = ArrayList<Row>()
             try {
-                val contactLabels = contactMatches.map { withContext(Dispatchers.IO) { labelFor(it) } }
-                val newLabels = newResults.map { "+ Add ${Identity.parse(it)?.username ?: it}  (${Identity.parse(it)?.subdomain ?: ""})" }
-
-                displayedRows = contactMatches + newResults
-                val allLabels = contactLabels + newLabels
-
-                contactsList.adapter = ArrayAdapter(this@HomeActivity, android.R.layout.simple_list_item_1, allLabels)
-                contactsList.setOnItemClickListener { _, _, position, _ ->
-                    val identity = displayedRows[position]
-                    if (position < contactMatches.size) {
-                        openChat(identity)
-                    } else {
-                        addContactThenOpenChat(identity)
+                if (q.contains("@") || finder.looksLikeSubdomain(q)) {
+                    when (val r = withContext(Dispatchers.IO) { finder.resolve(q) }) {
+                        is PeopleFinder.Result.Person ->
+                            if (chats.none { it.identity == r.identity }) extra.add(Row(r.identity, "Tap to start chatting", 0, Row.Kind.NEW_PERSON))
+                        is PeopleFinder.Result.PrivateOwners -> r.people.filter { p -> chats.none { it.identity == p } }
+                            .forEach { extra.add(Row(it, "Owner of private subdomain ${r.subdomain}", 0, Row.Kind.NEW_PERSON)) }
+                        is PeopleFinder.Result.PublicSubdomain ->
+                            extra.add(Row(r.subdomain, "Public subdomain — tap to specify the person", 0, Row.Kind.PUBLIC_SUBDOMAIN))
+                        is PeopleFinder.Result.NotFound -> extra.add(Row(q, r.message, 0, Row.Kind.INFO))
                     }
+                } else {
+                    val found = withContext(Dispatchers.IO) { kv.searchAccounts(q) }
+                    found.filter { f -> f != currentUsername && chats.none { it.identity == f } }
+                        .forEach { extra.add(Row(it, "Tap to start chatting", 0, Row.Kind.NEW_PERSON)) }
                 }
+            } catch (e: Exception) { /* offline: show local matches only */ }
+            showRows(local + extra)
+        }
+    }
+
+    // ---------------- new chat by subdomain ----------------
+
+    private fun showNewChatDialog() {
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        val hint = TextView(this).apply {
+            text = "Type someone's subdomain (if it's private, that's all you need) or their full address, like bob@matrix.fun."
+            textSize = 14f
+        }
+        val field = EditText(this).apply { this.hint = "subdomain or username@subdomain"; isSingleLine = true }
+        box.addView(hint)
+        box.addView(field)
+        AlertDialog.Builder(this)
+            .setTitle("New chat")
+            .setView(box)
+            .setPositiveButton("Next") { _, _ -> startChatWith(field.text.toString()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun startChatWith(query: String) {
+        lifecycleScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { finder.resolve(query) }
             } catch (e: Exception) {
-                // Leave previous list showing rather than crash on a network blip.
+                PeopleFinder.Result.NotFound("Couldn't search — check your connection.")
+            }
+            when (result) {
+                is PeopleFinder.Result.Person -> openOrAdd(result.identity)
+                is PeopleFinder.Result.PrivateOwners ->
+                    if (result.people.size == 1) openOrAdd(result.people[0])
+                    else pickFrom(result.subdomain, result.people)
+                is PeopleFinder.Result.PublicSubdomain -> askWhichPerson(result.subdomain)
+                is PeopleFinder.Result.NotFound -> AlertDialog.Builder(this@HomeActivity)
+                    .setMessage(result.message).setPositiveButton("OK", null).show()
             }
         }
     }
 
-    private fun labelFor(identity: String): String {
-        val displayName = Identity.parse(identity)?.username ?: identity
-        if (AuthService.isOfficialAccount(identity)) {
-            return "✓ $displayName — Official Matrix Account"
+    /** Public subdomains are shared by many people, so ask who. */
+    private fun askWhichPerson(subdomain: String) {
+        val field = EditText(this).apply { hint = "username"; isSingleLine = true }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = LinearLayout(this).apply { setPadding(pad, 0, pad, 0); addView(field, LinearLayout.LayoutParams(-1, -2)) }
+        AlertDialog.Builder(this)
+            .setTitle("This is a public subdomain")
+            .setMessage("Lots of people can have an account on $subdomain. Please specify this person:")
+            .setView(box)
+            .setPositiveButton("Chat") { _, _ ->
+                val name = field.text.toString().trim().removeSuffix("@$subdomain")
+                if (name.isNotBlank()) startChatWith("$name@$subdomain")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun pickFrom(subdomain: String, people: List<String>) {
+        AlertDialog.Builder(this)
+            .setTitle("People on $subdomain")
+            .setItems(people.toTypedArray()) { _, i -> openOrAdd(people[i]) }
+            .show()
+    }
+
+    private fun openOrAdd(identity: String) {
+        if (identity == currentUsername) {
+            Toast.makeText(this, "That's you!", Toast.LENGTH_SHORT).show()
+            return
         }
-        val record = authService.getUserRecord(identity)
-        return if (record?.verified == true) "✓ $displayName — Verified" else displayName
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                try { contactService.addContact(currentUsername, identity) } catch (e: Exception) { AuthResult.fail("Couldn't reach the server.") }
+            }
+            if (result.success || result.errorMessage == "Already in your contacts.") {
+                openChat(identity)
+            } else {
+                Toast.makeText(this@HomeActivity, result.errorMessage, Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun openChat(contactIdentity: String) {
-        val intent = Intent(this, ChatActivity::class.java)
-        intent.putExtra("username", currentUsername)
-        intent.putExtra("otherUsername", contactIdentity)
-        startActivity(intent)
+        startActivity(Intent(this, ChatActivity::class.java).apply {
+            putExtra("username", currentUsername)
+            putExtra("otherUsername", contactIdentity)
+        })
     }
 
-    private fun addContactThenOpenChat(identityToAdd: String) {
-        scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                contactService.addContact(currentUsername, identityToAdd)
-            }
-            if (result.success || result.errorMessage == "Already in your contacts.") {
-                openChat(identityToAdd)
-                loadContacts()
-            } else {
-                Toast.makeText(this@HomeActivity, result.errorMessage, Toast.LENGTH_SHORT).show()
+    // ---------------- out-of-chat player ----------------
+
+    private fun updateMiniPlayer() {
+        val bar = findViewById<View>(R.id.miniPlayer)
+        val id = VoicePlayer.currentId
+        if (id == null || id.startsWith("__")) {
+            bar.visibility = View.GONE
+            return
+        }
+        bar.visibility = View.VISIBLE
+        findViewById<ImageButton>(R.id.miniPlayPause)
+            .setImageResource(if (VoicePlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        findViewById<TextView>(R.id.miniLabel).text = "🎤 ${VoicePlayer.currentLabel} · " +
+            MessageContent.formatDuration(VoicePlayer.positionMs(id).toLong())
+        findViewById<TextView>(R.id.miniSpeed).apply {
+            text = VoicePlayer.speedLabel()
+            visibility = if (VoicePlayer.speedSupported) View.VISIBLE else View.GONE
+        }
+    }
+
+    private fun hideKeyboard(v: View) {
+        (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(v.windowToken, 0)
+    }
+
+    // ---------------- rows ----------------
+
+    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+    private val dateFormat = SimpleDateFormat("dd/MM/yy", Locale.getDefault())
+
+    private fun timeLabel(epochSec: Long): String {
+        if (epochSec <= 0) return ""
+        val day = ChatAdapter.dayLabel(epochSec)
+        return when (day) {
+            "Today" -> timeFormat.format(Date(epochSec * 1000))
+            "Yesterday" -> "Yesterday"
+            else -> dateFormat.format(Date(epochSec * 1000))
+        }
+    }
+
+    inner class RowsAdapter : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+        var rows: List<Row> = emptyList()
+
+        override fun getItemCount() = rows.size
+
+        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder =
+            object : RecyclerView.ViewHolder(LayoutInflater.from(parent.context).inflate(R.layout.item_chat, parent, false)) {}
+
+        override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+            val row = rows[position]
+            val v = holder.itemView
+            val avatar = v.findViewById<ImageView>(R.id.avatar)
+            val name = v.findViewById<TextView>(R.id.nameText)
+            v.findViewById<TextView>(R.id.previewText).text = row.preview
+            v.findViewById<TextView>(R.id.timeText).text = timeLabel(row.time)
+            when (row.kind) {
+                Row.Kind.CHAT, Row.Kind.NEW_PERSON -> {
+                    Avatars.load(avatar, row.identity)
+                    val badge = when {
+                        AuthService.isOfficialAccount(row.identity) -> " ✓"
+                        else -> ""
+                    }
+                    name.text = Avatars.displayName(row.identity) + badge
+                    v.setOnClickListener { if (row.kind == Row.Kind.CHAT) openChat(row.identity) else openOrAdd(row.identity) }
+                }
+                Row.Kind.PUBLIC_SUBDOMAIN -> {
+                    avatar.setImageResource(R.drawable.avatar_placeholder)
+                    name.text = row.identity
+                    v.setOnClickListener { askWhichPerson(row.identity) }
+                }
+                Row.Kind.INFO -> {
+                    avatar.setImageResource(R.drawable.avatar_placeholder)
+                    name.text = row.identity
+                    v.setOnClickListener(null)
+                }
             }
         }
     }

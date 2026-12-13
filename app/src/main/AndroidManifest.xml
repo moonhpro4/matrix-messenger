@@ -30,8 +30,9 @@
         </activity>
 
         <activity android:name=".SignUpActivity" android:exported="false" />
+        <activity android:name=".WelcomeActivity" android:exported="false" android:theme="@style/Theme.MatrixMessenger.Welcome" />
         <activity android:name=".HomeActivity" android:exported="false" />
-        <activity android:name=".ChatActivity" android:exported="false" />
+        <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".CallActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".LanguageActivity" android:exported="false" />
@@ -39,6 +40,17 @@
         <activity android:name=".BackupsActivity" android:exported="false" />
         <activity android:name=".RingtoneSettingsActivity" android:exported="false" />
         <activity android:name=".ContactSupportActivity" android:exported="false" />
+
+        <!-- Lets other apps open files received in chats -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
 
     </application>
 </manifest>
