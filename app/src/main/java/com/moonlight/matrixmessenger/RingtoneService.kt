@@ -42,7 +42,7 @@ class RingtoneService(private val kv: KvStore) {
         // Keep custom ringtones small so KV writes/reads stay fast on
         // older/slower hardware and connections.
         // 25MB raw -> ~34MB as base64, safely under the server's 50MB /kv value cap.
-        // (Big files use FileService, which supports up to 1GB.)
+        // (Big files use FileService, which supports up to 2GB.)
         const val MAX_RINGTONE_BYTES = 25L * 1024 * 1024
 
         /**
