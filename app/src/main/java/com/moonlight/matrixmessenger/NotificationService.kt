@@ -7,16 +7,6 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 
-/**
- * Runs as a foreground service so it can keep checking for incoming
- * calls and new messages even while the app isn't in the foreground —
- * without this, nothing ever tells you someone is calling or messaged
- * you unless you're already sitting in that exact chat/call screen.
- *
- * Polls every 5 seconds (tight enough that a call notification is still
- * timely — WorkManager's ~15 minute minimum interval would make call
- * notifications useless).
- */
 class NotificationService : Service() {
 
     private val CHANNEL_ID_GENERAL = "matrix_general"
@@ -32,9 +22,6 @@ class NotificationService : Service() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var running = true
 
-    // Tracks last-seen message count per contact, and whether we've
-    // already notified about the current ringing call, so we don't spam
-    // duplicate notifications every 5-second poll.
     private val lastMessageCounts = mutableMapOf<String, Int>()
     private var lastNotifiedCallId: String? = null
 
@@ -73,7 +60,7 @@ class NotificationService : Service() {
                         checkForIncomingCall()
                         checkForNewMessages()
                     } catch (e: Exception) {
-                        // A single failed poll cycle shouldn't stop the service —
+                        // A single failed poll cycle shouldn't stop the service -
                         // just try again on the next tick.
                     }
                 }.start()
@@ -85,7 +72,7 @@ class NotificationService : Service() {
 
     private fun checkForIncomingCall() {
         val incoming = callService.checkIncomingCall(currentUsername) ?: run {
-            lastNotifiedCallId = null // no active call — reset so the next one always notifies
+            lastNotifiedCallId = null // no active call - reset so the next one always notifies
             return
         }
 
@@ -134,7 +121,7 @@ class NotificationService : Service() {
                 if (newest.from == currentUsername) continue // don't notify yourself for your own sent message
 
                 val contactDisplayName = Identity.parse(contact)?.username ?: contact
-                val preview = if (newest.text.startsWith("[[VOICE_MP3_B64]]")) "🎤 Voice message" else newest.text
+                val preview = MessageContent.preview(newest.text)
 
                 notifyNewMessage(contact, contactDisplayName, preview)
             }

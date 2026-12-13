@@ -2,6 +2,9 @@ name: Build APK
 
 on:
   push:
+    branches:
+      - main
+      - 'feature/**'
     tags:
       - 'v*'
   workflow_dispatch: {}
@@ -20,12 +23,13 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Write local.properties from secrets
+      # GitHub's Ubuntu runners already ship the Android SDK; the
+      # setup-android action's sdkmanager step was failing the build.
+      - name: Use preinstalled Android SDK
         run: |
-          echo "GMAIL_APP_PASSWORD=${{ secrets.GMAIL_APP_PASSWORD }}" >> local.properties
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" >> local.properties
+          ls "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
@@ -50,5 +54,5 @@ jobs:
           fail_on_unmatched_files: true
           prerelease: true
           body: |
-            🚧 **Beta release** — this app is still in active development. Expect bugs.
+            🚧 **Beta release** - this app is still in active development. Expect bugs.
             Found one? Please [open an issue](../../issues/new).

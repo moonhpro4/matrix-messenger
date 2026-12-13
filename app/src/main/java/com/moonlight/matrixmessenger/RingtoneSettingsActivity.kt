@@ -28,9 +28,6 @@ class RingtoneSettingsActivity : AppCompatActivity() {
     private lateinit var ringtoneList: ListView
     private var previewPlayer: MediaPlayer? = null
 
-    // Built-in ringtones — resolved dynamically from RingtoneService's
-    // single shared list (name -> raw resource file name), so this can
-    // never drift out of sync with CallActivity's copy.
     private val builtInRingtones: List<Pair<String, Int>> by lazy {
         RingtoneService.BUILT_IN_RINGTONES.map { (name, resFileName) ->
             name to resources.getIdentifier(resFileName, "raw", packageName)

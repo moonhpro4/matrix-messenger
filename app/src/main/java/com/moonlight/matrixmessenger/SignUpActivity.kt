@@ -1,6 +1,5 @@
 package com.moonlight.matrixmessenger
 
-import android.content.Intent
 import android.os.Bundle
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
@@ -52,9 +51,8 @@ class SignUpActivity : AppCompatActivity() {
                         authService.signUp(username, subdomain, password, email.ifBlank { null })
                     }
                     if (result.success) {
-                        startActivity(Intent(this@SignUpActivity, HomeActivity::class.java).apply {
-                            putExtra("username", result.username) // full identity, e.g. "bob@matrix.fun"
-                        })
+                        // New here: save the session and show the welcome screens.
+                        LoginActivity.finishLogin(this@SignUpActivity, result.username!!, isNewAccount = true)
                         finish()
                     } else {
                         statusText.text = result.errorMessage
@@ -89,7 +87,7 @@ class SignUpActivity : AppCompatActivity() {
         layout.addView(visibilityGroup)
 
         val explanation = TextView(this).apply {
-            text = "Public: anyone can also create an account under this subdomain.\nPrivate: only you can — but people can still find and message you."
+            text = "Public: anyone can also create an account under this subdomain.\nPrivate: only you can - but people can still find and message you."
             textSize = 12f
             setPadding(0, 16, 0, 0)
         }
@@ -110,10 +108,6 @@ class SignUpActivity : AppCompatActivity() {
     private fun createCustomSubdomain(name: String, visibility: SubdomainVisibility) {
         val usernameInput = findViewById<EditText>(R.id.usernameInput)
         scope.launch {
-            // We don't have a confirmed identity yet at signup time, so the
-            // "createdBy" is recorded as this device's chosen username
-            // under the new subdomain itself (checked consistently by
-            // username in SubdomainService.canRegisterUnder).
             val pendingUsername = usernameInput.text.toString().trim().ifBlank { "pending" }
             val pendingIdentity = "$pendingUsername@$name"
 

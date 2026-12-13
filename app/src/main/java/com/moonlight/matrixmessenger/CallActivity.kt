@@ -10,22 +10,6 @@ import androidx.appcompat.app.AppCompatActivity
 import org.webrtc.*
 import java.util.concurrent.ConcurrentHashMap
 
-/**
- * Handles the in-call screen: mic mute, camera on/off (including turning
- * the camera ON mid-call even if the call started as voice-only), and
- * speaker vs earpiece audio routing.
- *
- * Real signaling: WebRTC needs a one-time exchange of connection info
- * (SDP offer/answer + ICE candidates) before audio/video can flow between
- * the two phones. That exchange happens here via Cloudflare KV polling
- * (see CallService) — a few seconds of setup delay, but after that,
- * media flows directly between the two phones, not through KV.
- *
- * NOT TESTED: this sandbox has no Android SDK and cannot reach Maven
- * Central to even download the WebRTC library, so none of this has been
- * compiled or run. Written carefully against WebRTC's documented Android
- * API — verify in Android Studio on a real device before relying on it.
- */
 class CallActivity : AppCompatActivity() {
 
     private lateinit var eglBase: EglBase
@@ -119,8 +103,6 @@ class CallActivity : AppCompatActivity() {
         callStatusText = findViewById(R.id.callStatusText)
     }
 
-    // ---------------- WebRTC setup ----------------
-
     private fun initWebRtc(): Boolean {
         eglBase = EglBase.create()
 
@@ -149,7 +131,7 @@ class CallActivity : AppCompatActivity() {
             override fun onAddStream(stream: MediaStream?) {
                 runOnUiThread {
                     stream?.videoTracks?.firstOrNull()?.addSink(remoteVideoView)
-                    // Audio plays automatically once the track is added — no explicit sink needed.
+                    // Audio plays automatically once the track is added - no explicit sink needed.
                 }
             }
 
@@ -173,10 +155,7 @@ class CallActivity : AppCompatActivity() {
         })
 
         if (newPeerConnection == null) {
-            // WebRTC can genuinely fail to create a PeerConnection (bad ICE
-            // config, device-level init issues) — this must NOT crash the
-            // app, since it would crash on every single call attempt.
-            Toast.makeText(this, "Couldn't start the call — please try again", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Couldn't start the call - please try again", Toast.LENGTH_LONG).show()
             return false
         }
         peerConnection = newPeerConnection
@@ -194,8 +173,6 @@ class CallActivity : AppCompatActivity() {
         localAudioTrack?.setEnabled(micEnabled)
         peerConnection.addTrack(localAudioTrack)
     }
-
-    // ---------------- Signaling: caller side ----------------
 
     private fun startCallerSignaling() {
         val sdpConstraints = MediaConstraints()
@@ -225,8 +202,6 @@ class CallActivity : AppCompatActivity() {
         }.start()
     }
 
-    // ---------------- Signaling: answerer side ----------------
-
     private fun startAnswererSignaling() {
         Thread {
             var offer: String? = null
@@ -254,8 +229,6 @@ class CallActivity : AppCompatActivity() {
         }.start()
     }
 
-    // ---------------- ICE candidate exchange (both sides) ----------------
-
     private fun pollForRemoteIceCandidates() {
         Thread {
             while (signalingActive) {
@@ -271,7 +244,7 @@ class CallActivity : AppCompatActivity() {
                             )
                             runOnUiThread { peerConnection.addIceCandidate(candidate) }
                         } catch (e: Exception) {
-                            // malformed candidate — skip it rather than crash the call
+                            // malformed candidate - skip it rather than crash the call
                         }
                     }
                 }
@@ -280,7 +253,6 @@ class CallActivity : AppCompatActivity() {
         }.start()
     }
 
-    /** Minimal no-op SdpObserver base so callers only override what they need. */
     private open class SimpleSdpObserver : SdpObserver {
         override fun onCreateSuccess(p0: SessionDescription?) {}
         override fun onSetSuccess() {}
@@ -288,12 +260,10 @@ class CallActivity : AppCompatActivity() {
         override fun onSetFailure(p0: String?) {}
     }
 
-    // ---------------- Call sounds ----------------
-
     private fun playRingtone() {
         stopAllCallSounds()
 
-        // Resolved dynamically from RingtoneService's single shared list —
+        // Resolved dynamically from RingtoneService's single shared list -
         // can never drift out of sync with RingtoneSettingsActivity's copy.
         val builtInResIds = RingtoneService.BUILT_IN_RINGTONES.map { (_, resFileName) ->
             resources.getIdentifier(resFileName, "raw", packageName)
@@ -390,15 +360,11 @@ class CallActivity : AppCompatActivity() {
         handler.postDelayed(pollRunnable, 3000)
     }
 
-    // ---------------- Mic mute ----------------
-
     private fun toggleMute() {
         micEnabled = !micEnabled
         localAudioTrack?.setEnabled(micEnabled)
         muteButton.alpha = if (micEnabled) 1.0f else 0.4f
     }
-
-    // ---------------- Camera on/off (works even mid voice call) ----------------
 
     private fun toggleCamera() {
         if (cameraEnabled) disableCamera() else enableCamera()
@@ -431,7 +397,7 @@ class CallActivity : AppCompatActivity() {
         cameraEnabled = true
         cameraToggleButton.alpha = 1.0f
 
-        // Adding a track after the initial offer/answer requires renegotiating —
+        // Adding a track after the initial offer/answer requires renegotiating -
         // re-running the signaling exchange so the other side receives this video.
         if (::peerConnection.isInitialized) {
             if (isIncomingCall) startAnswererSignaling() else startCallerSignaling()
@@ -451,15 +417,11 @@ class CallActivity : AppCompatActivity() {
         cameraToggleButton.alpha = 0.4f
     }
 
-    // ---------------- Speaker vs earpiece ----------------
-
     private fun toggleSpeaker() {
         speakerOn = !speakerOn
         audioManager.isSpeakerphoneOn = speakerOn
         speakerToggleButton.alpha = if (speakerOn) 1.0f else 0.4f
     }
-
-    // ---------------- Buttons ----------------
 
     private fun wireButtonListeners() {
         muteButton.setOnClickListener { toggleMute() }

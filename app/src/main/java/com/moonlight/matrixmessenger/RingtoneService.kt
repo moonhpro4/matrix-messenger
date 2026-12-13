@@ -25,34 +25,11 @@ data class RingtoneMeta(
     }
 }
 
-/**
- * Manages per-account custom ringtones. Audio is stored base64-encoded
- * directly in KV (not just a local file reference), so a custom ringtone
- * follows the ACCOUNT — same ringtone shows up after reinstalling or
- * switching devices, not just on the phone it was added from.
- *
- * The built-in default ringtone ("Pulse") ships in the app itself
- * (res/raw/ringtone.mp3) and is always available with no KV lookup needed.
- * Custom ringtones are strictly private to the account that added them —
- * never shared or visible to anyone else.
- */
 class RingtoneService(private val kv: KvStore) {
 
     companion object {
-        // Keep custom ringtones small so KV writes/reads stay fast on
-        // older/slower hardware and connections.
-        // 25MB raw -> ~34MB as base64, safely under the server's 50MB /kv value cap.
-        // (Big files use FileService, which supports up to 2GB.)
         const val MAX_RINGTONE_BYTES = 25L * 1024 * 1024
 
-        /**
-         * Single source of truth for built-in ringtones — (display name,
-         * raw resource file name without extension). Both
-         * RingtoneSettingsActivity and CallActivity read this SAME list
-         * (resolving the res/raw resource ID dynamically via
-         * resources.getIdentifier) instead of each keeping their own
-         * hardcoded copy, so the two can never drift out of sync.
-         */
         val BUILT_IN_RINGTONES = listOf(
             "Pulse (default)" to "ringtone",
             "Halloween Ringtone" to "halloween_ringtone",
@@ -75,7 +52,6 @@ class RingtoneService(private val kv: KvStore) {
         }
     }
 
-    /** Splits a JSON array of objects like [{"a":1},{"a":2}] into individual object strings. */
     private fun splitJsonObjects(json: String): List<String> {
         val trimmed = json.trim().removePrefix("[").removeSuffix("]").trim()
         if (trimmed.isEmpty()) return emptyList()
@@ -95,14 +71,9 @@ class RingtoneService(private val kv: KvStore) {
         return objects
     }
 
-    /**
-     * Adds a custom ringtone. [audioBytes] is the raw audio file content
-     * (e.g. read from a picked file). Rejects files over MAX_RINGTONE_BYTES
-     * to keep things snappy on lower-end devices.
-     */
     fun addCustomRingtone(owner: String, name: String, audioBytes: ByteArray): AuthResult {
         if (audioBytes.size > MAX_RINGTONE_BYTES) {
-            return AuthResult.fail("That file is too large — please pick one under 2MB.")
+            return AuthResult.fail("That file is too large - please pick one under 2MB.")
         }
         if (name.isBlank()) return AuthResult.fail("Give your ringtone a name.")
 
@@ -139,7 +110,7 @@ class RingtoneService(private val kv: KvStore) {
         }
     }
 
-    /** Pass null/"default" to select the built-in bundled ringtone. */
+    // Pass null/"default" to select the built-in bundled ringtone.
     fun setSelectedRingtone(owner: String, ringtoneId: String?) {
         if (ringtoneId == null || ringtoneId == "default") {
             kv.delete(selectedKey(owner))
@@ -148,7 +119,6 @@ class RingtoneService(private val kv: KvStore) {
         }
     }
 
-    /** Returns the selected custom ringtone ID, or null if using the default. */
     fun getSelectedRingtoneId(owner: String): String? {
         return kv.get(selectedKey(owner))
     }

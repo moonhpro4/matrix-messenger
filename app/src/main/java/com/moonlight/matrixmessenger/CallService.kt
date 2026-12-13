@@ -35,22 +35,10 @@ data class CallFlag(
     }
 }
 
-/**
- * Stores a single "current call" flag per user, keyed by the CALLEE's
- * username. This is what your background poller checks every ~15-30
- * seconds: "is there a call flag waiting for me?" If yes, show the
- * incoming-call notification with Answer/Decline actions.
- *
- * This only handles call STATE (ringing/answered/declined/ended) for
- * notification purposes — it does not carry any audio. Once the call is
- * answered, your app should connect to the separate real-time signaling
- * server (WebRTC) to actually carry the call audio.
- */
 class CallService(private val kv: KvStore) {
 
     private fun callKey(callee: String) = "call:${callee.trim().toLowerCase(java.util.Locale.ROOT)}"
 
-    /** Caller initiates a call — writes a RINGING flag for the callee to find. */
     fun startCall(caller: String, callee: String): CallFlag {
         val flag = CallFlag(
             caller = caller.trim().toLowerCase(java.util.Locale.ROOT),
@@ -62,7 +50,7 @@ class CallService(private val kv: KvStore) {
         return flag
     }
 
-    /** Background poller calls this to check if there's a call waiting. */
+    // Background poller calls this to check if there's a call waiting.
     fun checkIncomingCall(username: String): CallFlag? {
         val json = kv.get(callKey(username)) ?: return null
         val flag = CallFlag.fromJson(json)
@@ -83,7 +71,6 @@ class CallService(private val kv: KvStore) {
         kv.put(callKey(callee), updated.toJson())
     }
 
-    /** Caller polls this to see if the callee answered, declined, or it timed out. */
     fun checkCallStatus(callee: String): CallFlag? {
         val json = kv.get(callKey(callee)) ?: return null
         return CallFlag.fromJson(json)
@@ -96,7 +83,6 @@ class CallService(private val kv: KvStore) {
         kv.put(callKey(callee), updated.toJson())
     }
 
-    /** Caller gives up waiting — marks the call missed rather than leaving it stuck RINGING. */
     fun markMissed(callee: String) {
         val json = kv.get(callKey(callee)) ?: return
         val flag = CallFlag.fromJson(json)
@@ -106,41 +92,27 @@ class CallService(private val kv: KvStore) {
         }
     }
 
-    // ---------------- WebRTC signaling (offer/answer/ICE) via KV polling ----------------
-    //
-    // WebRTC only needs a ONE-TIME exchange of this connection info before
-    // a call connects — after that, audio/video/screen flows directly
-    // between the two phones, not through KV or any server. So polling
-    // every couple seconds for this exchange just adds a small delay
-    // before connecting, not an ongoing limitation — no dedicated
-    // always-on signaling server needed.
-
     private fun offerKey(callee: String) = "call-offer:${callee.trim().toLowerCase(java.util.Locale.ROOT)}"
     private fun answerKey(caller: String) = "call-answer:${caller.trim().toLowerCase(java.util.Locale.ROOT)}"
     private fun iceKey(target: String, from: String) =
         "call-ice:${target.trim().toLowerCase(java.util.Locale.ROOT)}:${from.trim().toLowerCase(java.util.Locale.ROOT)}"
 
-    /** Caller writes their SDP offer for the callee to pick up. */
+    // Caller writes their SDP offer for the callee to pick up.
     fun sendOffer(callee: String, sdp: String) {
         kv.put(offerKey(callee), sdp)
     }
 
-    /** Callee polls for the caller's SDP offer. */
+    // Callee polls for the caller's SDP offer.
     fun getOffer(callee: String): String? = kv.get(offerKey(callee))
 
-    /** Callee writes their SDP answer for the caller to pick up. */
+    // Callee writes their SDP answer for the caller to pick up.
     fun sendAnswer(caller: String, sdp: String) {
         kv.put(answerKey(caller), sdp)
     }
 
-    /** Caller polls for the callee's SDP answer. */
+    // Caller polls for the callee's SDP answer.
     fun getAnswer(caller: String): String? = kv.get(answerKey(caller))
 
-    /**
-     * Adds an ICE candidate to the list [from] is sending to [target].
-     * Stored as a JSON array since multiple candidates get gathered over
-     * a short window on each side.
-     */
     fun addIceCandidate(target: String, from: String, candidateJson: String) {
         val key = iceKey(target, from)
         val existing = kv.get(key)
@@ -149,13 +121,11 @@ class CallService(private val kv: KvStore) {
         kv.put(key, "[" + list.joinToString(",") + "]")
     }
 
-    /** [target] polls for ICE candidates [from] the other party has gathered so far. */
     fun getIceCandidates(target: String, from: String): List<String> {
         val json = kv.get(iceKey(target, from)) ?: return emptyList()
         return splitJsonObjects(json)
     }
 
-    /** Clears all signaling data for a call once connected or ended, so old data can't leak into the next call. */
     fun clearSignaling(caller: String, callee: String) {
         kv.delete(offerKey(callee))
         kv.delete(answerKey(caller))

@@ -12,8 +12,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
 
     private fun userKey(identity: Identity): String = "user:${identity.keyPrefix()}"
 
-    // ---------------- SIGN UP ----------------
-
     fun signUp(username: String, subdomain: String, password: String, email: String? = null): AuthResult {
         val identity = Identity(username, subdomain).normalized()
 
@@ -55,8 +53,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(identity.full())
     }
 
-    // ---------------- LOGIN (username + subdomain + password) ----------------
-
     fun login(username: String, subdomain: String, password: String): AuthResult {
         val identity = Identity(username, subdomain).normalized()
         val json = kv.get(userKey(identity)) ?: return AuthResult.fail("Incorrect username, subdomain, or password.")
@@ -80,13 +76,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return try { UserRecord.fromJson(json) } catch (e: Exception) { null }
     }
 
-    // ---------------- VERIFIED BADGE ----------------
-
-    /**
-     * Marks [fullIdentity]'s account as verified. Triggered when the
-     * official matrix account sends the secret phrase "matrix132" in a
-     * chat — see MessageService.sendMessage for the hook that calls this.
-     */
     fun markVerified(fullIdentity: String): AuthResult {
         val identity = Identity.parse(fullIdentity) ?: return AuthResult.fail("Invalid identity.")
         val key = userKey(identity)
@@ -100,30 +89,11 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(fullIdentity)
     }
 
-    // ---------------- MAGIC LINK: REQUEST ----------------
-
     fun requestMagicLink(email: String): AuthResult {
         if (email.isBlank()) return AuthResult.fail("Email cannot be empty.")
-
-        val fullIdentity = findIdentityByEmail(email)
-
-        if (fullIdentity != null) {
-            val token = generateToken()
-
-            val linkRecord = MagicLinkRecord(
-                username = fullIdentity, // stores the full "user@subdomain" identity
-                expiresAt = nowUnix() + (Config.MAGIC_LINK_EXPIRY_MINUTES * 60),
-                used = false
-            )
-
-            kv.put("magiclink:$token", linkRecord.toJson())
-            EmailService.sendMagicLink(email.trim(), token)
-        }
-
-        return AuthResult.ok(null)
+        val error = CloudflareKvClient().requestMagicLink(email.trim())
+        return if (error == null) AuthResult.ok(null) else AuthResult.fail(error)
     }
-
-    // ---------------- MAGIC LINK: VERIFY ----------------
 
     fun verifyMagicLink(token: String): AuthResult {
         if (token.isBlank()) return AuthResult.fail("Invalid or expired link.")
@@ -145,8 +115,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(record.username) // full identity
     }
 
-    // ---------------- CHANGE PASSWORD ----------------
-
     fun changePassword(fullIdentity: String, oldPassword: String, newPassword: String): AuthResult {
         val identity = Identity.parse(fullIdentity) ?: return AuthResult.fail("Invalid identity.")
         if (newPassword.length < 6) return AuthResult.fail("New password must be at least 6 characters.")
@@ -166,8 +134,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         kv.put(key, record.copy(passwordHash = PasswordHasher.hash(newPassword)).toJson())
         return AuthResult.ok(fullIdentity)
     }
-
-    // ---------------- CHANGE USERNAME (same subdomain) ----------------
 
     fun changeUsername(oldFullIdentity: String, newUsername: String, password: String): AuthResult {
         val oldIdentity = Identity.parse(oldFullIdentity) ?: return AuthResult.fail("Invalid identity.")
@@ -196,8 +162,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(newIdentity.full())
     }
 
-    // ---------------- DELETE ACCOUNT ----------------
-
     fun deleteAccount(fullIdentity: String, password: String): AuthResult {
         val identity = Identity.parse(fullIdentity) ?: return AuthResult.fail("Invalid identity.")
         val key = userKey(identity)
@@ -223,8 +187,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(null)
     }
 
-    // ---------------- OFFICIAL ACCOUNT ----------------
-
     companion object {
         const val OFFICIAL_USERNAME = "matrix"
         private const val OFFICIAL_PASSWORD = "matrixmoon123"
@@ -241,13 +203,6 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         }
     }
 
-    /**
-     * Ensures the official "matrix@matrix.open.app" account exists in the
-     * live backend, creating it from hardcoded credentials if it doesn't.
-     * Call this once on app startup — the first device anywhere to run
-     * the app after this ships will silently provision the account for
-     * everyone, without anyone manually signing it up.
-     */
     fun ensureOfficialAccountExists() {
         val identity = Identity(OFFICIAL_USERNAME, SubdomainService.OFFICIAL_SUBDOMAIN)
         val existing = kv.get(userKey(identity))

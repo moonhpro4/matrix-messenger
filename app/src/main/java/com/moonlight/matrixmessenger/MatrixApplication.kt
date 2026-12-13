@@ -6,5 +6,6 @@ class MatrixApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ThemeManager.applySavedTheme(this)
+        VoicePlayer.loadSettings(this)
     }
 }

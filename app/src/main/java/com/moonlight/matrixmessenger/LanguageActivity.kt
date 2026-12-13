@@ -10,16 +10,6 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.os.LocaleListCompat
 
-/**
- * Lets the user search/pick a language. Selecting one persists automatically
- * via AndroidX's per-app language API (AppCompatDelegate.setApplicationLocales) —
- * this is backed by the framework itself, survives app restarts, and is
- * cleared only on uninstall, satisfying "set permanently until you
- * uninstall it" without needing our own SharedPreferences bookkeeping.
- *
- * If the user never opens this screen, the app naturally follows the
- * phone's system language by default, since no override has been set.
- */
 class LanguageActivity : AppCompatActivity() {
 
     // (Display name, BCP-47 language tag). Add more as needed.
