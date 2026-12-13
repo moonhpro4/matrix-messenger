@@ -828,10 +828,11 @@ async function findPerson(q) {
       const id = parseId(q);
       if (!id) return toast("Use the form username@subdomain.");
       if (full(id) === me) return toast("That's you.");
-      if (!(await getUser(full(id)))) return toast("No account found with that username and subdomain.");
+      if (isOfficial(full(id)) || !(await getUser(full(id)))) return toast("No account found with that username and subdomain.");
       return openChat(full(id));
     }
-    if (PRESETS.includes(q) || q === OFFICIAL_SUB) return askWho(q);
+    if (q === OFFICIAL_SUB) return toast("There's no subdomain called \"" + q + "\".");
+    if (PRESETS.includes(q)) return askWho(q);
     const rec = await getSubdomain(q);
     if (rec && rec.visibility === "PRIVATE") {
       let members = [];
@@ -840,7 +841,7 @@ async function findPerson(q) {
         if (r.ok) members = (await r.json()).members || [];
       } catch (e) { /* fall back below */ }
       if (!members.length && rec.createdBy) members = [norm(rec.createdBy)];
-      members = members.filter((m) => m !== me);
+      members = members.filter((m) => m !== me && !isOfficial(m));
       if (members.length === 1) return openChat(members[0]);
       if (members.length > 1) {
         const pick = await dialog("Who do you want to message?",
@@ -853,7 +854,7 @@ async function findPerson(q) {
     if (rec) return askWho(q);
     // Not a subdomain: try it as a username search.
     const r = await fetch(API + "/search?q=" + encodeURIComponent(q));
-    const found = r.ok ? ((await r.json()).results || []).filter((x) => x !== me) : [];
+    const found = r.ok ? ((await r.json()).results || []).filter((x) => x !== me && !isOfficial(x)) : [];
     if (!found.length) return toast("No one found. Try username@subdomain.");
     const pick = await dialog("People found",
       found.slice(0, 20).map((m) => `<button class="pick" data-value="${esc(m)}">${esc(m)}</button>`).join(""), [{ label: "Cancel", value: null }]);
