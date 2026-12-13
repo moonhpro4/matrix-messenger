@@ -75,24 +75,13 @@ class AccountSettingsActivity : AppCompatActivity() {
         }
     }
 
-    /**
-     * IMPORTANT LIMITATION: true passkey (WebAuthn) support requires a
-     * server that can issue a real registration challenge and later verify
-     * the signed assertion — that's what "relying party" server logic does.
-     * Our current backend is just Cloudflare KV (a key-value store), which
-     * has no WebAuthn verification logic. This wires up the Android
-     * CredentialManager API call correctly, but it will fail without a
-     * real backend endpoint generating a proper challenge/options JSON
-     * and verifying the result afterward. Treat this as scaffolding for
-     * when that server-side piece exists, not a working feature yet.
-     */
     private fun setUpPasskey() {
         findViewById<Button>(R.id.addPasskeyButton).setOnClickListener {
             scope.launch {
                 try {
                     val credentialManager = CredentialManager.create(this@AccountSettingsActivity)
 
-                    // Placeholder challenge — replace with a real one from
+                    // Placeholder challenge - replace with a real one from
                     // your server once a WebAuthn relying party exists.
                     val requestJson = JSONObject().apply {
                         put("challenge", "REPLACE_WITH_REAL_SERVER_CHALLENGE")

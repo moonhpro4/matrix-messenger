@@ -1,8 +1,5 @@
-# Copy this file to local.properties (which is gitignored) and fill in your real values.
-# local.properties is never committed to git.
+# Copy this file to local.properties (which is gitignored) if you need
+# machine-specific settings such as sdk.dir.
 #
-# Cloudflare credentials are no longer needed here — the app talks to
-# our Cloudflare Worker proxy instead, which holds the KV binding
-# server-side. Only Gmail's App Password is still needed directly.
-
-GMAIL_APP_PASSWORD=your_gmail_app_password_here
+# The app needs no secrets: matrix-server holds the database and sends
+# login emails (its Gmail app password is set in Render, not here).

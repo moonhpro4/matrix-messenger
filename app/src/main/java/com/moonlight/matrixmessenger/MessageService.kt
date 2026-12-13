@@ -29,11 +29,6 @@ data class ChatMessage(
     }
 }
 
-/**
- * Stores and retrieves messages for 1:1 conversations, polling-based.
- * [userA]/[userB]/[from]/[to] throughout are full "username@subdomain"
- * identities, not bare usernames.
- */
 class MessageService(private val kv: KvStore) {
 
     private val authService = AuthService(kv)
@@ -41,7 +36,7 @@ class MessageService(private val kv: KvStore) {
     private fun normalize(fullIdentity: String): String =
         Identity.parse(fullIdentity)?.full() ?: fullIdentity.trim().lowercase()
 
-    /** Deterministic conversation key regardless of who's "from" or "to". */
+    // Deterministic conversation key regardless of who's "from" or "to".
     private fun conversationKey(userA: String, userB: String): String {
         val sorted = listOf(normalize(userA), normalize(userB)).sorted()
         return "messages:${sorted[0]}:${sorted[1]}"
@@ -79,15 +74,16 @@ class MessageService(private val kv: KvStore) {
         return message
     }
 
-    /** Full history for this conversation. */
+    // Full history for this conversation.
     fun getAllMessages(userA: String, userB: String): List<ChatMessage> {
         val json = kv.get(conversationKey(userA, userB)) ?: return emptyList()
         return decodeMessages(json)
     }
 
-    /**
-     * For polling: returns only messages newer than [sinceTimestamp].
-     */
+    fun replaceConversation(userA: String, userB: String, messages: List<ChatMessage>) {
+        kv.put(conversationKey(userA, userB), encodeMessages(messages))
+    }
+
     fun getNewMessages(userA: String, userB: String, sinceTimestamp: Long): List<ChatMessage> {
         return getAllMessages(userA, userB).filter { it.timestamp > sinceTimestamp }
     }

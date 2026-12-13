@@ -1,88 +1,244 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/flipper"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:background="@color/wa_screen_bg">
 
-<LinearLayout
-    android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:orientation="vertical"
-    android:padding="32dp"
-    android:gravity="center">
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Matrix Messenger"
-        android:textSize="28sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="8dp" />
-
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Free chat, messaging and calling"
-        android:textSize="14sp"
-        android:layout_marginBottom="32dp" />
-
-    <EditText
-        android:id="@+id/usernameInput"
+    <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="Username"
-        android:inputType="text"
-        android:layout_marginBottom="12dp" />
+        android:layout_height="match_parent"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        android:padding="28dp">
 
-    <TextView
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <com.google.android.material.imageview.ShapeableImageView
+            android:id="@+id/logo"
+            android:layout_width="120dp"
+            android:layout_height="120dp"
+            android:scaleType="centerCrop"
+            android:src="@drawable/matrix_official_logo"
+            app:shapeAppearanceOverlay="@style/CircleImage" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="22dp"
+            android:text="Matrix Messenger"
+            android:textColor="@color/wa_text"
+            android:textSize="28sp"
+            android:textStyle="bold" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:gravity="center"
+            android:text="Free chat, voice notes, files and calls"
+            android:textColor="@color/wa_text_secondary"
+            android:textSize="15sp" />
+
+        <View
+            android:layout_width="1dp"
+            android:layout_height="0dp"
+            android:layout_weight="1" />
+
+        <Button
+            android:id="@+id/loginWithSubdomainButton"
+            style="@style/WaPrimaryButton"
+            android:text="Log in with subdomain" />
+
+        <Button
+            android:id="@+id/goToSignUpText"
+            style="@style/WaOutlineButton"
+            android:layout_marginTop="12dp"
+            android:text="I'm new - create an account" />
+
+        <TextView
+            android:id="@+id/emailLoginLink"
+            style="@style/WaTextButton"
+            android:layout_marginTop="10dp"
+            android:text="Trouble logging in? Get an email link" />
+    </LinearLayout>
+
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Subdomain"
-        android:textSize="12sp"
-        android:textColor="#888888" />
+        android:layout_height="match_parent">
 
-    <Spinner
-        android:id="@+id/subdomainSpinner"
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="28dp">
+
+            <ImageButton
+                android:id="@+id/backFromSubdomain"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="-10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:src="@drawable/ic_back"
+                app:tint="@color/wa_text" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Log in with subdomain"
+                android:textColor="@color/wa_text"
+                android:textSize="24sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="20dp"
+                android:text="Type the subdomain your account is on - the part after the @."
+                android:textColor="@color/wa_text_secondary"
+                android:textSize="15sp" />
+
+            <EditText
+                android:id="@+id/subdomainInput"
+                style="@style/WaField"
+                android:hint="e.g. matrix.fun"
+                android:imeOptions="actionNext"
+                android:inputType="textUri" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:scrollbars="none">
+
+                <LinearLayout
+                    android:id="@+id/presetChips"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal" />
+            </HorizontalScrollView>
+
+            <TextView
+                android:id="@+id/subdomainStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@color/wa_danger" />
+
+            <Button
+                android:id="@+id/subdomainNextButton"
+                style="@style/WaPrimaryButton"
+                android:layout_marginTop="16dp"
+                android:text="Next" />
+        </LinearLayout>
+    </ScrollView>
+
+    <ScrollView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="12dp" />
+        android:layout_height="match_parent">
 
-    <EditText
-        android:id="@+id/passwordInput"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:hint="Password"
-        android:inputType="textPassword"
-        android:layout_marginBottom="20dp" />
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:padding="28dp">
 
-    <Button
-        android:id="@+id/loginButton"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Log In" />
+            <ImageButton
+                android:id="@+id/backFromCredentials"
+                android:layout_width="44dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="-10dp"
+                android:background="?attr/selectableItemBackgroundBorderless"
+                android:contentDescription="Back"
+                android:src="@drawable/ic_back"
+                app:tint="@color/wa_text" />
 
-    <TextView
-        android:id="@+id/statusText"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:textColor="#CC0000"
-        android:layout_marginTop="12dp"
-        android:gravity="center" />
+            <TextView
+                android:id="@+id/credentialsTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Log in"
+                android:textColor="@color/wa_text"
+                android:textSize="24sp"
+                android:textStyle="bold" />
 
-    <TextView
-        android:id="@+id/emailLoginLink"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Trouble logging in? Get an email link instead"
-        android:layout_marginTop="16dp"
-        android:textColor="#3366CC" />
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:layout_marginBottom="20dp"
+                android:text="Now enter your account details."
+                android:textColor="@color/wa_text_secondary"
+                android:textSize="15sp" />
 
-    <TextView
-        android:id="@+id/goToSignUpText"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Don't have an account? Sign up"
-        android:layout_marginTop="24dp"
-        android:textColor="#3366CC" />
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="52dp"
+                android:background="@drawable/bg_field"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:paddingStart="16dp"
+                android:paddingEnd="14dp">
 
-</LinearLayout>
-</ScrollView>
+                <EditText
+                    android:id="@+id/usernameInput"
+                    android:layout_width="0dp"
+                    android:layout_height="match_parent"
+                    android:layout_weight="1"
+                    android:background="@android:color/transparent"
+                    android:hint="username"
+                    android:importantForAutofill="yes"
+                    android:inputType="textNoSuggestions"
+                    android:textColor="@color/wa_text"
+                    android:textColorHint="@color/wa_text_secondary"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:id="@+id/subdomainSuffix"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:maxWidth="170dp"
+                    android:ellipsize="start"
+                    android:maxLines="1"
+                    android:textColor="@color/wa_text_secondary"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <EditText
+                android:id="@+id/passwordInput"
+                style="@style/WaField"
+                android:layout_marginTop="12dp"
+                android:hint="password"
+                android:imeOptions="actionDone"
+                android:inputType="textPassword" />
+
+            <TextView
+                android:id="@+id/statusText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:textColor="@color/wa_danger" />
+
+            <Button
+                android:id="@+id/loginButton"
+                style="@style/WaPrimaryButton"
+                android:layout_marginTop="16dp"
+                android:text="Log in" />
+
+            <TextView
+                android:id="@+id/emailLoginLink2"
+                style="@style/WaTextButton"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:text="Forgot your password? Get an email link" />
+        </LinearLayout>
+    </ScrollView>
+</ViewFlipper>

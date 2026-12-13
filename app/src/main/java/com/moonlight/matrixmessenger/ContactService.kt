@@ -1,11 +1,5 @@
 package com.moonlight.matrixmessenger
 
-/**
- * Manages each user's contact list, stored in KV under key
- * "contacts:{subdomain}:{username}" as a JSON array of full identities
- * (e.g. "bob@matrix.fun"). [owner] and contact references throughout this
- * file are full "username@subdomain" identity strings.
- */
 class ContactService(private val kv: KvStore) {
 
     private fun keyPrefixOf(fullIdentity: String): String =
@@ -13,11 +7,6 @@ class ContactService(private val kv: KvStore) {
 
     private fun contactsKey(owner: String) = "contacts:${keyPrefixOf(owner)}"
 
-    /**
-     * Adds [contactIdentity] (a full "username@subdomain" string) to
-     * [owner]'s contact list. Verifies the contact actually exists as a
-     * registered account first.
-     */
     fun addContact(owner: String, contactIdentity: String): AuthResult {
         val ownerNorm = Identity.parse(owner)?.full() ?: owner.trim().lowercase()
         val contactNorm = Identity.parse(contactIdentity)?.full()
@@ -55,8 +44,6 @@ class ContactService(private val kv: KvStore) {
         kv.put(contactsKey(owner), SimpleJsonArray.encode(current))
     }
 
-    // ---------------- BLOCK ----------------
-
     private fun blockedKey(owner: String) = "blocked:${keyPrefixOf(owner)}"
 
     fun blockContact(owner: String, contactIdentity: String) {
@@ -84,8 +71,6 @@ class ContactService(private val kv: KvStore) {
         val contactNorm = Identity.parse(contactIdentity)?.full() ?: contactIdentity
         return listBlocked(owner).contains(contactNorm)
     }
-
-    // ---------------- MUTE ----------------
 
     private fun mutedKey(owner: String) = "muted:${keyPrefixOf(owner)}"
 
@@ -115,8 +100,6 @@ class ContactService(private val kv: KvStore) {
         return listMuted(owner).contains(contactNorm)
     }
 
-    // ---------------- REPORT ----------------
-
     private fun reportsKey() = "reports:all"
 
     fun reportContact(owner: String, contactIdentity: String, reason: String) {
@@ -130,9 +113,6 @@ class ContactService(private val kv: KvStore) {
     }
 }
 
-/**
- * Minimal hand-rolled JSON array of strings — e.g. ["alice@matrix.fun","bob@clou.org"].
- */
 object SimpleJsonArray {
     fun encode(items: List<String>): String {
         return "[" + items.joinToString(",") { "\"${it.replace("\\", "\\\\").replace("\"", "\\\"")}\"" } + "]"

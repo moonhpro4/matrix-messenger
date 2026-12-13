@@ -1,11 +1,11 @@
 package com.moonlight.matrixmessenger
 
-/**
- * Generates a single human-readable text document containing every contact
- * and every message for a user, and can restore an account from one.
- * Format is intentionally simple/plain-text so it's readable if someone
- * opens it directly, not just machine-parseable.
- */
+import org.tukaani.xz.LZMA2Options
+import org.tukaani.xz.XZInputStream
+import org.tukaani.xz.XZOutputStream
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+
 class BackupService(
     private val kv: KvStore,
     private val contactService: ContactService,
@@ -16,46 +16,93 @@ class BackupService(
     private val CONTACT_MARKER = "--CONTACT--"
     private val MESSAGE_MARKER = "--MESSAGES--"
 
-    /**
-     * Builds the full backup text for [owner]: every contact, and every
-     * message in every conversation with each of those contacts.
-     */
-    fun generateBackup(owner: String): String {
+    enum class Saved { FULL, CONTACTS_ONLY }
+
+    private fun cloudKey(owner: String) =
+        "backup:" + (Identity.parse(owner)?.keyPrefix() ?: owner.trim().lowercase())
+
+    fun generateBackup(owner: String, contactsOnly: Boolean = false): String {
         val sb = StringBuilder()
         sb.append(SECTION_MARKER).append("\n")
         sb.append("Matrix Messenger Backup").append("\n")
         sb.append("Account: $owner").append("\n")
+        sb.append("Type: ${if (contactsOnly) "contacts only" else "full"}").append("\n")
         sb.append("Generated: ${java.time.Instant.now()}").append("\n")
         sb.append(SECTION_MARKER).append("\n")
         sb.append("\n")
 
-        val contacts = contactService.listContacts(owner)
-
-        for (contact in contacts) {
+        for (contact in contactService.listContacts(owner)) {
             sb.append(CONTACT_MARKER).append("\n")
             sb.append(contact).append("\n")
             sb.append(MESSAGE_MARKER).append("\n")
-
-            val messages = messageService.getAllMessages(owner, contact)
-            for (msg in messages) {
-                // Format: [timestamp] from: text  (single line per message,
-                // with literal newlines in the text escaped so the backup
-                // format stays one-line-per-message and easy to parse back)
-                val safeText = msg.text.replace("\\", "\\\\").replace("\n", "\\n")
-                sb.append("[${msg.timestamp}] ${msg.from}: $safeText").append("\n")
+            if (!contactsOnly) {
+                for (msg in messageService.getAllMessages(owner, contact)) {
+                    // Old voice messages carried the audio inside the text; that
+                    // would make the backup huge, so keep a placeholder instead.
+                    val text = if (msg.text.startsWith(MessageContent.LEGACY_VOICE_PREFIX)) "🎤 Voice message" else msg.text
+                    // One line per message: newlines inside the text are escaped.
+                    val safeText = text.replace("\\", "\\\\").replace("\n", "\\n")
+                    sb.append("[${msg.timestamp}] ${msg.from}: $safeText").append("\n")
+                }
             }
             sb.append("\n")
         }
-
         return sb.toString()
     }
 
-    /**
-     * Restores contacts and messages from a previously generated backup
-     * text, writing them back into KV under [owner]'s account. Existing
-     * data for contacts/conversations found in the backup is overwritten
-     * with the backup's version.
-     */
+    fun compress(text: String): ByteArray {
+        val input = text.toByteArray(Charsets.UTF_8)
+        var dict = LZMA2Options.DICT_SIZE_MIN
+        while (dict < input.size && dict < 16 * 1024 * 1024) dict *= 2
+        val opts = LZMA2Options(9).apply {
+            dictSize = dict
+            niceLen = LZMA2Options.NICE_LEN_MAX
+            depthLimit = 1000
+        }
+        val out = ByteArrayOutputStream()
+        XZOutputStream(out, opts).use { it.write(input) }
+        return out.toByteArray()
+    }
+
+    fun decompress(bytes: ByteArray): String {
+        val xzMagic = byteArrayOf(0xFD.toByte(), 0x37, 0x7A, 0x58, 0x5A, 0x00)
+        val isXz = bytes.size >= 6 && (0 until 6).all { bytes[it] == xzMagic[it] }
+        if (!isXz) return String(bytes, Charsets.UTF_8)
+        return XZInputStream(ByteArrayInputStream(bytes)).use { String(it.readBytes(), Charsets.UTF_8) }
+    }
+
+    fun exportFile(owner: String): ByteArray = compress(generateBackup(owner))
+
+    fun saveToCloud(owner: String): Saved {
+        val full = compress(generateBackup(owner))
+        try {
+            if (full.size > 8 * 1024 * 1024) throw StorageFullException("backup too large")
+            kv.put(cloudKey(owner), encode(full))
+            return Saved.FULL
+        } catch (e: StorageFullException) {
+            val contacts = compress(generateBackup(owner, contactsOnly = true))
+            kv.put(cloudKey(owner), encode(contacts))
+            return Saved.CONTACTS_ONLY
+        }
+    }
+
+    fun hasCloudBackup(owner: String): Boolean = kv.get(cloudKey(owner)) != null
+
+    fun restoreFromCloud(owner: String): AuthResult {
+        val stored = kv.get(cloudKey(owner)) ?: return AuthResult.fail("There's no backup saved for this account yet.")
+        val bytes = try { decode(stored) } catch (e: Exception) {
+            return AuthResult.fail("The saved backup couldn't be read.")
+        }
+        return loadBackup(owner, decompress(bytes))
+    }
+
+    private fun encode(bytes: ByteArray): String =
+        "xz64:" + java.util.Base64.getEncoder().encodeToString(bytes)
+
+    private fun decode(stored: String): ByteArray =
+        if (stored.startsWith("xz64:")) java.util.Base64.getDecoder().decode(stored.removePrefix("xz64:"))
+        else stored.toByteArray(Charsets.UTF_8)
+
     fun loadBackup(owner: String, backupText: String): AuthResult {
         if (!backupText.contains(SECTION_MARKER)) {
             return AuthResult.fail("This doesn't look like a valid Matrix Messenger backup file.")
@@ -63,8 +110,6 @@ class BackupService(
 
         val lines = backupText.lines()
         var i = 0
-
-        // Skip header block
         while (i < lines.size && lines[i] != CONTACT_MARKER) i++
 
         var restoredContacts = 0
@@ -74,30 +119,20 @@ class BackupService(
             if (lines[i] == CONTACT_MARKER) {
                 i++
                 if (i >= lines.size) break
-                val contactUsername = lines[i].trim()
+                val contact = lines[i].trim()
                 i++
-
+                val messages = mutableListOf<ChatMessage>()
                 if (i < lines.size && lines[i] == MESSAGE_MARKER) {
                     i++
-                    val messages = mutableListOf<ChatMessage>()
-
                     while (i < lines.size && lines[i] != CONTACT_MARKER && lines[i].isNotBlank()) {
-                        val line = lines[i]
-                        val parsed = parseMessageLine(line)
-                        if (parsed != null) {
-                            messages.add(parsed)
-                            restoredMessages++
-                        }
+                        parseMessageLine(lines[i])?.let { messages.add(it) }
                         i++
                     }
-
-                    // Re-add the contact relationship and write the full
-                    // conversation history back for this pair.
-                    if (contactUsername.isNotBlank()) {
-                        contactService.addContact(owner, contactUsername) // ignore "already taken"/exists errors here
-                        restoreMessagesForConversation(owner, contactUsername, messages)
-                        restoredContacts++
-                    }
+                }
+                if (contact.isNotBlank()) {
+                    contactService.addContact(owner, contact) // "already a contact" is fine
+                    if (messages.isNotEmpty()) restoredMessages += mergeConversation(owner, contact, messages)
+                    restoredContacts++
                 }
             } else {
                 i++
@@ -108,36 +143,27 @@ class BackupService(
     }
 
     private fun parseMessageLine(line: String): ChatMessage? {
-        // Expected format: [timestamp] from: text
+        // Format: timestamp from: text
         val closeBracket = line.indexOf(']')
         if (!line.startsWith("[") || closeBracket == -1) return null
-
         val timestamp = line.substring(1, closeBracket).toLongOrNull() ?: return null
-        val rest = line.substring(closeBracket + 1).trim() // "from: text"
+        val rest = line.substring(closeBracket + 1).trim()
         val colonIndex = rest.indexOf(':')
         if (colonIndex == -1) return null
-
         val from = rest.substring(0, colonIndex).trim()
         val text = rest.substring(colonIndex + 1).trim()
             .replace("\\n", "\n")
             .replace("\\\\", "\\")
-
-        return ChatMessage(id = generateRestoredId(timestamp, from), from = from, text = text, timestamp = timestamp)
+        return ChatMessage(id = "restored-$timestamp-${(from + text).hashCode()}", from = from, text = text, timestamp = timestamp)
     }
 
-    private fun generateRestoredId(timestamp: Long, from: String): String {
-        return "restored-$timestamp-${from.hashCode()}"
-    }
-
-    /**
-     * Directly writes a full message list for a conversation, bypassing
-     * MessageService.sendMessage (which would append one at a time and
-     * re-stamp timestamps) since we're restoring exact historical messages.
-     */
-    private fun restoreMessagesForConversation(owner: String, contact: String, messages: List<ChatMessage>) {
-        val sortedPair = listOf(owner.trim().toLowerCase(java.util.Locale.ROOT), contact.trim().toLowerCase(java.util.Locale.ROOT)).sorted()
-        val key = "messages:${sortedPair[0]}:${sortedPair[1]}"
-        val json = "[" + messages.joinToString(",") { it.toJson() } + "]"
-        kv.put(key, json)
+    private fun mergeConversation(owner: String, contact: String, fromBackup: List<ChatMessage>): Int {
+        val existing = messageService.getAllMessages(owner, contact)
+        fun sig(m: ChatMessage) = "${m.timestamp}|${m.from}|${m.text}"
+        val have = existing.map { sig(it) }.toHashSet()
+        val missing = fromBackup.filter { sig(it) !in have }
+        if (missing.isEmpty()) return 0
+        messageService.replaceConversation(owner, contact, (existing + missing).sortedBy { it.timestamp })
+        return missing.size
     }
 }

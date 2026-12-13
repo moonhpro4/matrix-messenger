@@ -5,10 +5,6 @@ import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 
-/**
- * PBKDF2 password hashing using only built-in javax.crypto (no external deps).
- * Stored format: iterations.saltBase64.hashBase64
- */
 object PasswordHasher {
 
     private const val SALT_SIZE = 16       // 128 bit

@@ -8,33 +8,23 @@ import java.net.URL
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-/**
- * Storage interface so AuthService can be tested against an in-memory
- * fake without touching the real Cloudflare API. Production code uses
- * CloudflareKvClient; tests use InMemoryKvStore (see AuthServiceTest.kt).
- */
+class StorageFullException(message: String) : RuntimeException(message)
+
 interface KvStore {
     fun get(key: String): String?
     fun put(key: String, value: String)
     fun delete(key: String)
 }
 
-/**
- * Talks to matrix-server, our open-source Render-hosted backend
- * (https://github.com/moonhpro4/matrix-server), not Cloudflare's API or
- * the Cloudflare Worker directly. No API token exists in this app at all.
- */
 class CloudflareKvClient : KvStore {
 
     companion object {
-        /** The one place the backend URL lives. Used by CloudflareKvClient and FileService. */
         const val SERVER_BASE = "https://matrix-server-69u5.onrender.com"
     }
 
     private val serverBase = SERVER_BASE
     private val workerBase = "$serverBase/kv/"
 
-    /** Finds accounts whose username partially matches [query], across all subdomains. */
     fun searchAccounts(query: String): List<String> {
         if (query.isBlank()) return emptyList()
         val url = URL("$serverBase/search?q=" + URLEncoder.encode(query, "UTF-8"))
@@ -53,6 +43,44 @@ class CloudflareKvClient : KvStore {
             inner.split(",").map { it.trim().removeSurrounding("\"") }
         } catch (e: Exception) {
             emptyList()
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    // Everyone with an account under subdomain, as "username@subdomain".
+    fun subdomainMembers(subdomain: String): List<String> {
+        val url = URL("$serverBase/subdomain/" + URLEncoder.encode(subdomain.trim().lowercase(), "UTF-8") + "/members")
+        val conn = url.openConnection() as HttpURLConnection
+        return try {
+            if (conn.responseCode !in 200..299) throw RuntimeException("Lookup failed (${conn.responseCode})")
+            val json = org.json.JSONObject(readStream(conn.inputStream))
+            val arr = json.optJSONArray("members") ?: return emptyList()
+            (0 until arr.length()).map { arr.getString(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    fun requestMagicLink(email: String): String? {
+        val conn = URL("$serverBase/auth/magic-link").openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 60_000
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            val body = org.json.JSONObject().put("email", email).toString().toByteArray(StandardCharsets.UTF_8)
+            conn.outputStream.use { it.write(body) }
+            val code = conn.responseCode
+            if (code in 200..299) null
+            else {
+                val text = conn.errorStream?.let { readStream(it) } ?: ""
+                try { org.json.JSONObject(text).optString("error", "") } catch (e: Exception) { "" }
+                    .ifBlank { "Couldn't send the email ($code)." }
+            }
+        } catch (e: Exception) {
+            "Couldn't reach the server. Check your connection."
         } finally {
             conn.disconnect()
         }
@@ -94,6 +122,10 @@ class CloudflareKvClient : KvStore {
             os.close()
 
             val status = conn.responseCode
+            if (status == 507 || status == 413) {
+                val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
+                throw StorageFullException("Server storage is full ($status): $errorBody")
+            }
             if (status !in 200..299) {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw RuntimeException("KV PUT failed ($status): $errorBody")

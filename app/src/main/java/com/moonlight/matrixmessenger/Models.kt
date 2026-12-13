@@ -63,11 +63,6 @@ data class AuthResult(
 private fun escape(s: String): String =
     s.replace("\\", "\\\\").replace("\"", "\\\"")
 
-/**
- * Minimal hand-rolled JSON object parser — good enough for the flat,
- * known-shape objects this project stores (no nested objects/arrays).
- * Not a general-purpose JSON library.
- */
 object SimpleJson {
     fun parseObject(json: String): Map<String, Any?> {
         val result = mutableMapOf<String, Any?>()

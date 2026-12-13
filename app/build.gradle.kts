@@ -23,7 +23,6 @@ android {
         versionCode = 1
         versionName = "0.1.0-beta"
 
-        buildConfigField("String", "GMAIL_APP_PASSWORD", "\"${secret("GMAIL_APP_PASSWORD")}\"")
     }
 
     buildFeatures {
@@ -52,6 +51,12 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.8.2")
     implementation("com.google.android.material:material:1.11.0")
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
+    implementation("androidx.recyclerview:recyclerview:1.3.2")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.6.2")
+    implementation("androidx.exifinterface:exifinterface:1.3.7")
+    // XZ / LZMA2: "ultra" compression for backups
+    implementation("org.tukaani:xz:1.9")
+    implementation("com.github.bumptech.glide:glide:4.16.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("com.infobip:google-webrtc:1.0.39079")
     implementation("androidx.credentials:credentials:1.2.2")
