@@ -9,17 +9,12 @@ package com.moonlight.matrixmessenger
  * in this app anymore, which ends the token-leak/revocation loop we kept
  * hitting when a token lived in committed code or public web JS.
  *
- * Only the Gmail App Password still needs to be supplied via
- * local.properties (gitignored) -> BuildConfig, since email sending is
- * the one remaining thing this app does directly.
+ * Email is sent by matrix-server, so this app holds no passwords at all.
  */
 object Config {
-    // --- Gmail SMTP ---
-    const val SMTP_HOST = "smtp.gmail.com"
-    const val SMTP_PORT = 587
-    const val GMAIL_USER = "moonhpro4@gmail.com"
-    val GMAIL_APP_PASSWORD: String = BuildConfig.GMAIL_APP_PASSWORD
-    const val FROM_DISPLAY_NAME = "Matrix"
+    // Login-link emails are sent by matrix-server (Gmail SMTP, from
+    // moonhpro4@gmail.com). The Gmail app password is only stored on the
+    // server, never in this app.
 
     // --- App behavior ---
     const val MAGIC_LINK_EXPIRY_MINUTES = 20

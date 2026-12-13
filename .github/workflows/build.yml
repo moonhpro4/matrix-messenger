@@ -31,10 +31,6 @@ jobs:
           echo "sdk.dir=$ANDROID_SDK_ROOT" >> local.properties
           ls "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
 
-      - name: Write local.properties from secrets
-        run: |
-          echo "GMAIL_APP_PASSWORD=${{ secrets.GMAIL_APP_PASSWORD }}" >> local.properties
-
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v3
         with:

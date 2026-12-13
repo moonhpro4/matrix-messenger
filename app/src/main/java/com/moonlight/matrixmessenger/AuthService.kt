@@ -102,25 +102,15 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
 
     // ---------------- MAGIC LINK: REQUEST ----------------
 
+    /**
+     * Asks matrix-server to email a one-time login link. The server sends it
+     * through Gmail (from moonhpro4@gmail.com) so the email password never
+     * has to be inside the app.
+     */
     fun requestMagicLink(email: String): AuthResult {
         if (email.isBlank()) return AuthResult.fail("Email cannot be empty.")
-
-        val fullIdentity = findIdentityByEmail(email)
-
-        if (fullIdentity != null) {
-            val token = generateToken()
-
-            val linkRecord = MagicLinkRecord(
-                username = fullIdentity, // stores the full "user@subdomain" identity
-                expiresAt = nowUnix() + (Config.MAGIC_LINK_EXPIRY_MINUTES * 60),
-                used = false
-            )
-
-            kv.put("magiclink:$token", linkRecord.toJson())
-            EmailService.sendMagicLink(email.trim(), token)
-        }
-
-        return AuthResult.ok(null)
+        val error = CloudflareKvClient().requestMagicLink(email.trim())
+        return if (error == null) AuthResult.ok(null) else AuthResult.fail(error)
     }
 
     // ---------------- MAGIC LINK: VERIFY ----------------

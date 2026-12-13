@@ -22,6 +22,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -116,6 +117,7 @@ class ChatActivity : AppCompatActivity() {
             override fun afterTextChanged(s: Editable?) { updateMicOrSend() }
         })
         updateMicOrSend()
+        setUpKeyboardGifs()
         setUpMicButton()
         setUpLockedPanel()
 
@@ -235,6 +237,47 @@ class ChatActivity : AppCompatActivity() {
         val mime = contentResolver.getType(uri) ?: "application/octet-stream"
         Outbox.sendFile(this, currentUsername, otherUsername, uri, name, mime, size)
         list.scrollToPosition(adapter.itemCount - 1)
+    }
+
+    // GIFs and stickers picked in Gboard (or any keyboard that supports it).
+    private fun setUpKeyboardGifs() {
+        ViewCompat.setOnReceiveContentListener(input, arrayOf("image/*")) { _, payload ->
+            val split = payload.partition { it.uri != null }
+            val withUri = split.first
+            if (withUri != null) {
+                val item = withUri.clip.getItemAt(0)
+                val mime = withUri.clip.description.getMimeType(0) ?: "image/gif"
+                // Copy it right away: the keyboard's permission to read it doesn't last.
+                val copy = try {
+                    val f = LocalMedia.newTempFile(this, if (mime.contains("gif")) ".gif" else ".img")
+                    contentResolver.openInputStream(item.uri)?.use { inp -> f.outputStream().use { inp.copyTo(it) } }
+                    f.takeIf { it.length() > 0 }
+                } catch (e: Exception) { null }
+                if (copy == null) {
+                    Toast.makeText(this, "Couldn't get that GIF", Toast.LENGTH_SHORT).show()
+                } else {
+                    askHowToSend(copy, mime)
+                }
+            }
+            split.second
+        }
+    }
+
+    private fun askHowToSend(file: java.io.File, mime: String) {
+        var sent = false
+        AlertDialog.Builder(this)
+            .setTitle("Send this?")
+            .setItems(arrayOf("Send as sticker", "Send as GIF", "Cancel")) { _, which ->
+                when (which) {
+                    0, 1 -> {
+                        sent = true
+                        Outbox.sendImage(this, currentUsername, otherUsername, file, mime, sticker = which == 0)
+                        list.scrollToPosition(adapter.itemCount - 1)
+                    }
+                }
+            }
+            .setOnDismissListener { if (!sent) file.delete() }
+            .show()
     }
 
     private fun startCall(isVideo: Boolean) {

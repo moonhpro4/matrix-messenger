@@ -37,7 +37,7 @@ object Outbox {
         internal var uri: Uri? = null
     }
 
-    enum class Kind { VOICE, FILE }
+    enum class Kind { VOICE, FILE, GIF, STICKER }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -71,6 +71,17 @@ object Outbox {
         p.uri = uri
         p.size = size
         p.status = "Preparing…"
+        pending.add(p)
+        changed()
+        process(context.applicationContext, p)
+    }
+
+    fun sendImage(context: Context, from: String, to: String, file: File, mime: String, sticker: Boolean) {
+        val ext = if (mime.contains("gif")) "gif" else mime.substringAfter("/", "png")
+        val p = Pending("local-" + System.nanoTime(), from, to,
+            if (sticker) Kind.STICKER else Kind.GIF, "image.$ext", mime)
+        p.source = file
+        p.size = file.length()
         pending.add(p)
         changed()
         process(context.applicationContext, p)
@@ -138,12 +149,17 @@ object Outbox {
                 }
 
                 // 3. Move our copy into place under the new id, then post the message.
-                val name = if (p.kind == Kind.VOICE) "voice.m4a" else p.name
+                val name = when (p.kind) {
+                    Kind.VOICE -> "voice.m4a"
+                    else -> p.name
+                }
                 LocalMedia.adoptSent(app, local, fileId, name)
                 p.source = null
                 val text = when (p.kind) {
                     Kind.VOICE -> MessageContent.Voice(fileId, p.durationMs, p.waveform, p.size).toMessageText()
                     Kind.FILE -> MessageContent.File(fileId, p.name, p.mime, p.size).toMessageText()
+                    Kind.GIF, Kind.STICKER ->
+                        MessageContent.Image(fileId, p.size, p.mime, p.kind == Kind.STICKER).toMessageText()
                 }
                 messageService.sendMessage(p.from, p.to, text)
                 pending.remove(p)

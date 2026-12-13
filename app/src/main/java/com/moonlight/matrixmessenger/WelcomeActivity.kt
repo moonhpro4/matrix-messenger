@@ -2,13 +2,11 @@ package com.moonlight.matrixmessenger
 
 import android.animation.AnimatorSet
 import android.animation.ObjectAnimator
-import android.animation.ValueAnimator
 import android.content.Intent
 import android.graphics.Bitmap
 import android.os.Bundle
 import android.view.View
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.OvershootInterpolator
 import android.widget.Button
 import android.widget.EditText
 import android.widget.ImageView
@@ -33,7 +31,6 @@ class WelcomeActivity : AppCompatActivity() {
     private var editOnly = false
     private var pickedAvatar: Bitmap? = null
     private var existingAvatar: Bitmap? = null
-    private val animators = mutableListOf<ValueAnimator>()
 
     private val pickImage = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri == null) return@registerForActivityResult
@@ -70,8 +67,6 @@ class WelcomeActivity : AppCompatActivity() {
             findViewById<View>(R.id.welcomePage).visibility = View.GONE
             findViewById<View>(R.id.profilePage).visibility = View.VISIBLE
             findViewById<TextView>(R.id.profileSkip).text = "Cancel"
-        } else {
-            playIntro()
         }
     }
 
@@ -91,52 +86,6 @@ class WelcomeActivity : AppCompatActivity() {
     }
 
     // ---------------- animation ----------------
-
-    private fun playIntro() {
-        val logo = findViewById<View>(R.id.welcomeLogo)
-        val title = findViewById<View>(R.id.welcomeTitle)
-        val subtitle = findViewById<View>(R.id.welcomeSubtitle)
-        val next = findViewById<View>(R.id.welcomeNext)
-        val d = resources.displayMetrics.density
-
-        logo.scaleX = 0f; logo.scaleY = 0f; logo.rotation = -180f
-        listOf(title, subtitle, next).forEach { it.alpha = 0f; it.translationY = 40 * d }
-
-        logo.animate().scaleX(1f).scaleY(1f).rotation(0f).setDuration(900)
-            .setInterpolator(OvershootInterpolator(1.6f)).setStartDelay(250).start()
-        title.animate().alpha(1f).translationY(0f).setDuration(700).setStartDelay(900)
-            .setInterpolator(DecelerateInterpolator()).start()
-        subtitle.animate().alpha(1f).translationY(0f).setDuration(700).setStartDelay(1400)
-            .setInterpolator(DecelerateInterpolator()).start()
-        next.animate().alpha(1f).translationY(0f).setDuration(600).setStartDelay(1900).start()
-
-        pulse(findViewById(R.id.glowRing), 0)
-        pulse(findViewById(R.id.glowRing2), 1100)
-    }
-
-    /** A ring that grows and fades out around the logo, over and over. */
-    private fun pulse(ring: View, delay: Long) {
-        ring.alpha = 0f
-        val anim = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2200
-            startDelay = delay + 1000
-            repeatCount = ValueAnimator.INFINITE
-            addUpdateListener {
-                val f = it.animatedValue as Float
-                val s = 0.7f + 0.5f * f
-                ring.scaleX = s
-                ring.scaleY = s
-                ring.alpha = 1f - f
-            }
-        }
-        animators.add(anim)
-        anim.start()
-    }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        animators.forEach { it.cancel() }
-    }
 
     private fun pop(v: View) {
         AnimatorSet().apply {

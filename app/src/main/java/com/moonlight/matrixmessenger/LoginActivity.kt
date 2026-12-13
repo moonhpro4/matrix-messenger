@@ -202,8 +202,10 @@ class LoginActivity : AppCompatActivity() {
             .setPositiveButton("Send") { _, _ ->
                 val email = input.text.toString().trim()
                 lifecycleScope.launch {
-                    try { withContext(Dispatchers.IO) { authService.requestMagicLink(email) } } catch (e: Exception) { }
-                    Toast.makeText(this@LoginActivity, "If that email has an account, a login link was sent.", Toast.LENGTH_LONG).show()
+                    val result = withContext(Dispatchers.IO) { authService.requestMagicLink(email) }
+                    val msg = if (result.success) "If that email has an account, a login link was sent to it."
+                        else result.errorMessage
+                    Toast.makeText(this@LoginActivity, msg, Toast.LENGTH_LONG).show()
                 }
             }
             .setNegativeButton("Cancel", null)
