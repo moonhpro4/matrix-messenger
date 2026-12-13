@@ -1,0 +1,465 @@
+package com.moonlight.matrixmessenger
+
+import android.content.Context
+import android.util.Base64
+import android.view.Gravity
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
+import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
+import androidx.recyclerview.widget.RecyclerView
+import com.google.android.material.progressindicator.CircularProgressIndicator
+import java.io.File
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+/** One row in the chat: a day label, a message, or a message still being sent. */
+sealed class ChatItem {
+    data class Day(val label: String) : ChatItem()
+    data class Msg(val message: ChatMessage, val content: MessageContent) : ChatItem()
+    data class Sending(val pending: Outbox.Pending) : ChatItem()
+}
+
+class ChatAdapter(
+    private val context: Context,
+    private val me: String,
+    private val other: String
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
+
+    private var items: List<ChatItem> = emptyList()
+    private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
+
+    /** Old-style voice messages decoded to a playable file, by message id. */
+    private val legacyFiles = HashMap<String, File>()
+
+    companion object {
+        private const val T_DAY = 0
+        private const val T_TEXT = 1
+        private const val T_VOICE = 2
+        private const val T_AUDIO = 3
+        private const val T_FILE = 4
+
+        fun buildItems(messages: List<ChatMessage>, sending: List<Outbox.Pending>): List<ChatItem> {
+            val out = ArrayList<ChatItem>()
+            var lastDay = ""
+            fun addDay(ts: Long) {
+                val label = dayLabel(ts)
+                if (label != lastDay) {
+                    out.add(ChatItem.Day(label))
+                    lastDay = label
+                }
+            }
+            for (m in messages) {
+                addDay(m.timestamp)
+                out.add(ChatItem.Msg(m, MessageContent.parse(m.text)))
+            }
+            for (p in sending) {
+                addDay(p.createdAt)
+                out.add(ChatItem.Sending(p))
+            }
+            return out
+        }
+
+        fun dayLabel(epochSec: Long): String {
+            val then = Calendar.getInstance().apply { timeInMillis = epochSec * 1000 }
+            val now = Calendar.getInstance()
+            fun sameDay(a: Calendar, b: Calendar) =
+                a.get(Calendar.YEAR) == b.get(Calendar.YEAR) && a.get(Calendar.DAY_OF_YEAR) == b.get(Calendar.DAY_OF_YEAR)
+            if (sameDay(then, now)) return "Today"
+            now.add(Calendar.DAY_OF_YEAR, -1)
+            if (sameDay(then, now)) return "Yesterday"
+            return SimpleDateFormat("d MMMM yyyy", Locale.getDefault()).format(Date(epochSec * 1000))
+        }
+    }
+
+    fun submit(newItems: List<ChatItem>) {
+        items = newItems
+        notifyDataSetChanged()
+    }
+
+    override fun getItemCount() = items.size
+
+    override fun getItemViewType(position: Int): Int = when (val item = items[position]) {
+        is ChatItem.Day -> T_DAY
+        is ChatItem.Sending -> if (item.pending.kind == Outbox.Kind.VOICE) T_VOICE else {
+            if (MessageContent.isAudioFile(item.pending.name, item.pending.mime)) T_AUDIO else T_FILE
+        }
+        is ChatItem.Msg -> when (val c = item.content) {
+            is MessageContent.Text -> T_TEXT
+            is MessageContent.Voice, is MessageContent.LegacyVoice -> T_VOICE
+            is MessageContent.File -> if (c.isAudio) T_AUDIO else T_FILE
+        }
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        val inf = LayoutInflater.from(parent.context)
+        val layout = when (viewType) {
+            T_DAY -> R.layout.item_date
+            T_TEXT -> R.layout.item_message_text
+            T_VOICE -> R.layout.item_message_voice
+            T_AUDIO -> R.layout.item_message_audio
+            else -> R.layout.item_message_file
+        }
+        return object : RecyclerView.ViewHolder(inf.inflate(layout, parent, false)) {}
+    }
+
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        val v = holder.itemView
+        // Rows are reused: clear anything a previous message attached.
+        v.setOnClickListener(null)
+        v.setOnLongClickListener(null)
+        v.isClickable = false
+        val reusedWave: WaveformView? = v.findViewById(R.id.waveform)
+        reusedWave?.onSeek = null
+        when (val item = items[position]) {
+            is ChatItem.Day -> v.findViewById<TextView>(R.id.dateText).text = item.label
+            is ChatItem.Msg -> bindMessage(v, item)
+            is ChatItem.Sending -> bindSending(v, item.pending)
+        }
+    }
+
+    // ---------------- shared bits ----------------
+
+    private fun placeBubble(v: View, outgoing: Boolean) {
+        val bubble = v.findViewById<LinearLayout>(R.id.bubble)
+        (bubble.layoutParams as FrameLayout.LayoutParams).gravity = if (outgoing) Gravity.END else Gravity.START
+        bubble.setBackgroundResource(if (outgoing) R.drawable.bg_bubble_out else R.drawable.bg_bubble_in)
+        val maxW = (context.resources.displayMetrics.widthPixels * 0.8).toInt()
+        if (bubble.layoutParams.width > maxW) bubble.layoutParams.width = maxW
+        bubble.requestLayout()
+    }
+
+    private fun bindMeta(v: View, epochSec: Long, outgoing: Boolean, sending: Boolean = false) {
+        v.findViewById<TextView>(R.id.timeText).text = timeFormat.format(Date(epochSec * 1000))
+        val tick = v.findViewById<ImageView>(R.id.tickIcon)
+        tick.visibility = if (outgoing) View.VISIBLE else View.GONE
+        tick.alpha = if (sending) 0.35f else 1f
+    }
+
+    private fun otherName() = Avatars.displayName(other)
+
+    private fun setStatus(v: View, text: String?) {
+        val s = v.findViewById<TextView>(R.id.statusText)
+        s.text = text ?: ""
+        s.visibility = if (text.isNullOrBlank()) View.GONE else View.VISIBLE
+    }
+
+    /** What to say when a file isn't on this phone. */
+    private fun missingText(state: LocalMedia.State, outgoing: Boolean): String? = when (state) {
+        LocalMedia.State.DELETED_BY_ME ->
+            if (outgoing) "You deleted this from your phone."
+            else "You deleted this. Please tell ${otherName()} to resend it."
+        LocalMedia.State.UNAVAILABLE ->
+            "This file is no longer available. Please ask ${otherName()} to resend it."
+        LocalMedia.State.WAITING ->
+            if (outgoing) "Not on this phone (sent from another device)." else null
+        else -> null
+    }
+
+    private fun explainMissing(state: LocalMedia.State, outgoing: Boolean) {
+        val text = missingText(state, outgoing) ?: return
+        AlertDialog.Builder(context)
+            .setMessage(text)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    // ---------------- messages ----------------
+
+    private fun bindMessage(v: View, item: ChatItem.Msg) {
+        val m = item.message
+        val outgoing = m.from == me
+        placeBubble(v, outgoing)
+        bindMeta(v, m.timestamp, outgoing)
+        when (val c = item.content) {
+            is MessageContent.Text -> {
+                v.findViewById<TextView>(R.id.messageText).apply {
+                    text = c.text
+                    maxWidth = (context.resources.displayMetrics.widthPixels * 0.72).toInt()
+                }
+                v.setOnLongClickListener { showMenu(item, null); true }
+            }
+            is MessageContent.Voice -> bindVoice(v, m, outgoing, c.fileId, c.durationMs, c.waveform, c.size)
+            is MessageContent.LegacyVoice -> bindLegacyVoice(v, m, outgoing, c)
+            is MessageContent.File -> if (c.isAudio) bindAudioFile(v, m, outgoing, c) else bindFile(v, m, outgoing, c)
+        }
+    }
+
+    private fun bindAvatars(v: View, outgoing: Boolean, playKey: String, listened: Boolean) {
+        val startSlot = v.findViewById<View>(R.id.avatarSlotStart)
+        val endSlot = v.findViewById<View>(R.id.avatarSlotEnd)
+        // Like the reference: your own voice notes show your picture on the
+        // left, the other person's show theirs on the right.
+        startSlot.visibility = if (outgoing) View.VISIBLE else View.GONE
+        endSlot.visibility = if (outgoing) View.GONE else View.VISIBLE
+        val avatar = v.findViewById<ImageView>(if (outgoing) R.id.avatarStart else R.id.avatarEnd)
+        val badge = v.findViewById<ImageView>(if (outgoing) R.id.micBadgeStart else R.id.micBadgeEnd)
+        val chip = v.findViewById<TextView>(if (outgoing) R.id.speedChipStart else R.id.speedChipEnd)
+        Avatars.load(avatar, if (outgoing) me else other)
+        badge.setColorFilter(ContextCompat.getColor(context, if (listened) R.color.wa_tick_read else R.color.wa_send))
+
+        // While this message is playing, the picture turns into the speed button.
+        val active = VoicePlayer.currentId == playKey && VoicePlayer.speedSupported
+        chip.visibility = if (active) View.VISIBLE else View.GONE
+        avatar.visibility = if (active) View.INVISIBLE else View.VISIBLE
+        badge.visibility = if (active) View.GONE else View.VISIBLE
+        chip.text = VoicePlayer.speedLabel()
+        chip.setOnClickListener { VoicePlayer.cycleSpeed(context) }
+    }
+
+    private fun bindVoice(
+        v: View, m: ChatMessage, outgoing: Boolean,
+        fileId: String, durationMs: Long, waveform: ByteArray, size: Long
+    ) {
+        val playKey = m.id
+        val play = v.findViewById<ImageButton>(R.id.playButton)
+        val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        val wave = v.findViewById<WaveformView>(R.id.waveform)
+        val duration = v.findViewById<TextView>(R.id.durationText)
+
+        if (!outgoing) LocalMedia.autoDownload(context, fileId, "voice.m4a", size)
+        val state = LocalMedia.state(context, fileId)
+        val file = LocalMedia.find(context, fileId)
+
+        wave.setBars(if (waveform.isNotEmpty()) waveform else MessageContent.fakeWaveform(fileId))
+        bindAvatars(v, outgoing, playKey, listened = VoicePlayer.hasProgress(playKey))
+        bindPlayback(play, wave, duration, playKey, durationMs)
+
+        progress.visibility = if (state == LocalMedia.State.DOWNLOADING) View.VISIBLE else View.GONE
+        if (state == LocalMedia.State.DOWNLOADING) {
+            progress.setProgressCompat(((LocalMedia.downloading[fileId] ?: 0f) * 100).toInt(), true)
+        }
+        play.visibility = if (state == LocalMedia.State.DOWNLOADING) View.INVISIBLE else View.VISIBLE
+        play.alpha = if (file != null) 1f else 0.4f
+        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+
+        val label = if (outgoing) "You" else otherName()
+        play.setOnClickListener {
+            if (file == null) {
+                if (state == LocalMedia.State.WAITING && !outgoing) {
+                    LocalMedia.retry(context, fileId, "voice.m4a", size)
+                } else explainMissing(state, outgoing)
+                return@setOnClickListener
+            }
+            startOrToggle(playKey, file, label)
+        }
+        wave.onSeek = { f -> VoicePlayer.seek(playKey, f, durationMs) }
+        v.setOnLongClickListener {
+            showMenu(ChatItem.Msg(m, MessageContent.Voice(fileId, durationMs, waveform, size)), file)
+            true
+        }
+    }
+
+    private fun startOrToggle(playKey: String, file: File, label: String) {
+        try {
+            VoicePlayer.toggle(context, playKey, file, label)
+        } catch (e: Exception) {
+            Toast.makeText(context, "Couldn't play this", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Play/pause icon, waveform progress and the time label. */
+    private fun bindPlayback(play: ImageButton, wave: WaveformView?, duration: TextView, playKey: String, durationMs: Long) {
+        val isCurrent = VoicePlayer.currentId == playKey
+        val playing = isCurrent && VoicePlayer.isPlaying
+        play.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
+        val total = if (isCurrent && VoicePlayer.durationMs(playKey) > 0) VoicePlayer.durationMs(playKey).toLong() else durationMs
+        val pos = VoicePlayer.positionMs(playKey).toLong()
+        wave?.progress = if (total > 0) pos.toFloat() / total else 0f
+        duration.text = if (isCurrent || pos > 0) MessageContent.formatDuration(pos) else MessageContent.formatDuration(total)
+    }
+
+    private fun bindLegacyVoice(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.LegacyVoice) {
+        val playKey = m.id
+        val play = v.findViewById<ImageButton>(R.id.playButton)
+        val wave = v.findViewById<WaveformView>(R.id.waveform)
+        val duration = v.findViewById<TextView>(R.id.durationText)
+        v.findViewById<View>(R.id.progressCircle).visibility = View.GONE
+        play.visibility = View.VISIBLE
+        play.alpha = 1f
+        setStatus(v, null)
+        wave.setBars(MessageContent.fakeWaveform(m.id))
+        bindAvatars(v, outgoing, playKey, listened = VoicePlayer.hasProgress(playKey))
+        bindPlayback(play, wave, duration, playKey, 0)
+        if (VoicePlayer.currentId != playKey && VoicePlayer.positionMs(playKey) == 0) duration.text = "🎤"
+        val label = if (outgoing) "You" else otherName()
+        play.setOnClickListener {
+            val file = legacyFiles[m.id] ?: try {
+                File(context.cacheDir, "legacy_${m.id.hashCode()}.m4a").also {
+                    if (!it.exists()) it.writeBytes(Base64.decode(c.base64Audio, Base64.NO_WRAP))
+                    legacyFiles[m.id] = it
+                }
+            } catch (e: Exception) {
+                Toast.makeText(context, "Couldn't play this voice message", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            startOrToggle(playKey, file, label)
+        }
+        wave.onSeek = { f -> VoicePlayer.seek(playKey, f, 0) }
+        v.setOnLongClickListener { true }
+    }
+
+    private fun bindAudioFile(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.File) {
+        val playKey = m.id
+        val play = v.findViewById<ImageButton>(R.id.playButton)
+        val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        val seek = v.findViewById<SeekBar>(R.id.seekBar)
+        val duration = v.findViewById<TextView>(R.id.durationText)
+        v.findViewById<TextView>(R.id.fileNameText).text = c.name
+
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size)
+        val state = LocalMedia.state(context, c.fileId)
+        val file = LocalMedia.find(context, c.fileId)
+
+        val isCurrent = VoicePlayer.currentId == playKey
+        play.setImageResource(if (isCurrent && VoicePlayer.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+        val total = VoicePlayer.durationMs(playKey)
+        val pos = VoicePlayer.positionMs(playKey)
+        seek.progress = if (total > 0) (pos * 1000L / total).toInt() else 0
+        duration.text = when {
+            isCurrent -> MessageContent.formatDuration(pos.toLong()) + " / " + MessageContent.formatDuration(total.toLong())
+            else -> MessageContent.formatSize(c.size)
+        }
+
+        progress.visibility = if (state == LocalMedia.State.DOWNLOADING) View.VISIBLE else View.GONE
+        if (state == LocalMedia.State.DOWNLOADING) {
+            progress.setProgressCompat(((LocalMedia.downloading[c.fileId] ?: 0f) * 100).toInt(), true)
+        }
+        play.visibility = if (state == LocalMedia.State.DOWNLOADING) View.INVISIBLE else View.VISIBLE
+        play.alpha = if (file != null) 1f else 0.4f
+        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+
+        val label = if (outgoing) "You" else otherName()
+        play.setOnClickListener {
+            if (file == null) {
+                if (state == LocalMedia.State.WAITING && !outgoing) LocalMedia.retry(context, c.fileId, c.name, c.size)
+                else explainMissing(state, outgoing)
+                return@setOnClickListener
+            }
+            startOrToggle(playKey, file, label)
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, value: Int, fromUser: Boolean) {}
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                if (VoicePlayer.currentId == playKey) VoicePlayer.seek(playKey, seek.progress / 1000f, 0)
+            }
+        })
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
+    }
+
+    private fun bindFile(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.File) {
+        val icon = v.findViewById<ImageView>(R.id.fileStateIcon)
+        val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        v.findViewById<TextView>(R.id.fileNameText).text = c.name
+        val ext = c.name.substringAfterLast('.', "").uppercase().take(6)
+        v.findViewById<TextView>(R.id.fileInfoText).text =
+            MessageContent.formatSize(c.size) + if (ext.isNotBlank()) " · $ext" else ""
+
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size)
+        val state = LocalMedia.state(context, c.fileId)
+        val file = LocalMedia.find(context, c.fileId)
+
+        progress.visibility = if (state == LocalMedia.State.DOWNLOADING) View.VISIBLE else View.GONE
+        if (state == LocalMedia.State.DOWNLOADING) {
+            progress.setProgressCompat(((LocalMedia.downloading[c.fileId] ?: 0f) * 100).toInt(), true)
+        }
+        icon.visibility = if (state == LocalMedia.State.DOWNLOADING || file != null) View.GONE else View.VISIBLE
+        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+
+        v.setOnClickListener {
+            when {
+                file != null -> if (!LocalMedia.open(context, file, c.mime)) {
+                    Toast.makeText(context, "No app on this phone can open this file", Toast.LENGTH_SHORT).show()
+                }
+                state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, c.name, c.size)
+                else -> explainMissing(state, outgoing)
+            }
+        }
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
+    }
+
+    // ---------------- messages still being sent ----------------
+
+    private fun bindSending(v: View, p: Outbox.Pending) {
+        placeBubble(v, true)
+        bindMeta(v, p.createdAt, outgoing = true, sending = true)
+        setStatus(v, p.status.takeIf { p.failed || p.status.startsWith("Preparing") })
+        val circle = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        circle.visibility = if (p.failed) View.GONE else View.VISIBLE
+        circle.setProgressCompat((p.progress * 100).toInt(), true)
+        v.setOnClickListener { if (p.failed) Outbox.retry(context, p) }
+        v.setOnLongClickListener {
+            AlertDialog.Builder(context)
+                .setItems(arrayOf("Cancel sending")) { _, _ -> Outbox.discard(p) }
+                .show()
+            true
+        }
+        when (p.kind) {
+            Outbox.Kind.VOICE -> {
+                v.findViewById<WaveformView>(R.id.waveform).apply { setBars(p.waveform); progress = 0f; onSeek = null }
+                v.findViewById<TextView>(R.id.durationText).text = MessageContent.formatDuration(p.durationMs)
+                v.findViewById<View>(R.id.playButton).visibility = View.INVISIBLE
+                bindAvatars(v, true, p.localId, listened = false)
+            }
+            Outbox.Kind.FILE -> {
+                v.findViewById<TextView>(R.id.fileNameText).text = p.name
+                val playButton: View? = v.findViewById(R.id.playButton)
+                val stateIcon: View? = v.findViewById(R.id.fileStateIcon)
+                val info: TextView? = v.findViewById(R.id.fileInfoText)
+                val dur: TextView? = v.findViewById(R.id.durationText)
+                playButton?.visibility = View.INVISIBLE
+                stateIcon?.visibility = View.GONE
+                info?.text = MessageContent.formatSize(p.size)
+                dur?.text = MessageContent.formatSize(p.size)
+            }
+        }
+    }
+
+    // ---------------- long-press menu ----------------
+
+    private fun showMenu(item: ChatItem.Msg, file: File?) {
+        val options = ArrayList<Pair<String, () -> Unit>>()
+        when (val c = item.content) {
+            is MessageContent.Text -> options.add("Copy" to {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("message", c.text))
+                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+            })
+            is MessageContent.File -> if (file != null) {
+                options.add("Open with…" to { LocalMedia.open(context, file, c.mime) })
+                options.add("Delete from this phone" to { confirmDelete(c.fileId) })
+            }
+            is MessageContent.Voice -> if (file != null) {
+                options.add("Delete from this phone" to { confirmDelete(c.fileId) })
+            }
+            is MessageContent.LegacyVoice -> {}
+        }
+        if (options.isEmpty()) return
+        AlertDialog.Builder(context)
+            .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
+            .show()
+    }
+
+    private fun confirmDelete(fileId: String) {
+        AlertDialog.Builder(context)
+            .setTitle("Delete from this phone?")
+            .setMessage("Files aren't kept on the server, so after this the only copy is on ${otherName()}'s phone. They would have to resend it.")
+            .setPositiveButton("Delete") { _, _ ->
+                LocalMedia.deleteFromPhone(context, fileId)
+                notifyDataSetChanged()
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+}

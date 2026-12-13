@@ -1,6 +1,5 @@
 package com.moonlight.matrixmessenger
 
-import android.content.Intent
 import android.os.Bundle
 import android.widget.*
 import androidx.appcompat.app.AlertDialog
@@ -52,9 +51,8 @@ class SignUpActivity : AppCompatActivity() {
                         authService.signUp(username, subdomain, password, email.ifBlank { null })
                     }
                     if (result.success) {
-                        startActivity(Intent(this@SignUpActivity, HomeActivity::class.java).apply {
-                            putExtra("username", result.username) // full identity, e.g. "bob@matrix.fun"
-                        })
+                        // New here: save the session and show the welcome screens.
+                        LoginActivity.finishLogin(this@SignUpActivity, result.username!!, isNewAccount = true)
                         finish()
                     } else {
                         statusText.text = result.errorMessage

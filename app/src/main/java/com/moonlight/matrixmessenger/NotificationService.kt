@@ -134,7 +134,7 @@ class NotificationService : Service() {
                 if (newest.from == currentUsername) continue // don't notify yourself for your own sent message
 
                 val contactDisplayName = Identity.parse(contact)?.username ?: contact
-                val preview = if (newest.text.startsWith("[[VOICE_MP3_B64]]")) "🎤 Voice message" else newest.text
+                val preview = MessageContent.preview(newest.text)
 
                 notifyNewMessage(contact, contactDisplayName, preview)
             }

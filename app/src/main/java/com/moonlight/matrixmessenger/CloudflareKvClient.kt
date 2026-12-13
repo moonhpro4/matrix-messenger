@@ -13,6 +13,9 @@ import java.nio.charset.StandardCharsets
  * fake without touching the real Cloudflare API. Production code uses
  * CloudflareKvClient; tests use InMemoryKvStore (see AuthServiceTest.kt).
  */
+/** The server's database is full (e.g. Neon's free size limit was reached). */
+class StorageFullException(message: String) : RuntimeException(message)
+
 interface KvStore {
     fun get(key: String): String?
     fun put(key: String, value: String)
@@ -58,6 +61,20 @@ class CloudflareKvClient : KvStore {
         }
     }
 
+    /** Everyone with an account under [subdomain], as "username@subdomain". */
+    fun subdomainMembers(subdomain: String): List<String> {
+        val url = URL("$serverBase/subdomain/" + URLEncoder.encode(subdomain.trim().lowercase(), "UTF-8") + "/members")
+        val conn = url.openConnection() as HttpURLConnection
+        return try {
+            if (conn.responseCode !in 200..299) throw RuntimeException("Lookup failed (${conn.responseCode})")
+            val json = org.json.JSONObject(readStream(conn.inputStream))
+            val arr = json.optJSONArray("members") ?: return emptyList()
+            (0 until arr.length()).map { arr.getString(it) }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     override fun get(key: String): String? {
         val url = URL(workerBase + URLEncoder.encode(key, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection
@@ -94,6 +111,10 @@ class CloudflareKvClient : KvStore {
             os.close()
 
             val status = conn.responseCode
+            if (status == 507 || status == 413) {
+                val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
+                throw StorageFullException("Server storage is full ($status): $errorBody")
+            }
             if (status !in 200..299) {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw RuntimeException("KV PUT failed ($status): $errorBody")
