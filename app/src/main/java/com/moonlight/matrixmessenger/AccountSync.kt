@@ -61,13 +61,13 @@ object AccountSync {
             try { kv.get(key(identity))?.let { JSONObject(it) } } catch (e: Exception) { null }
         }
         if (settings != null) {
+            // Theme and language changes restart the screen, which would cut
+            // the login short, so they're stored now and applied when the
+            // chat list opens (see applyRestoredTheme / applyRestoredLanguage).
             try {
-                ThemeManager.saveThemeMode(app, ThemeMode.valueOf(settings.optString("theme", ThemeMode.AUTO.name)))
+                ThemeManager.storeThemeMode(app, ThemeMode.valueOf(settings.optString("theme", ThemeMode.AUTO.name)))
             } catch (e: Exception) { }
-            val lang = settings.optString("language", "")
-            if (lang.isNotBlank() && lang != AppCompatDelegate.getApplicationLocales().toLanguageTags()) {
-                AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
-            }
+            pendingLanguage = settings.optString("language", "")
             app.getSharedPreferences("matrix_playback", Context.MODE_PRIVATE).edit()
                 .putFloat("speed", settings.optDouble("voiceSpeed", 1.0).toFloat()).apply()
             VoicePlayer.loadSettings(app)
@@ -86,6 +86,20 @@ object AccountSync {
             } catch (e: Exception) {
                 null
             }
+        }
+    }
+
+    @Volatile private var pendingLanguage: String = ""
+
+    /** Call before super.onCreate of the first screen after login. */
+    fun applyRestoredTheme(context: Context) = ThemeManager.applySavedTheme(context)
+
+    /** Call after the first screen after login is created (may recreate it once). */
+    fun applyRestoredLanguage() {
+        val lang = pendingLanguage
+        pendingLanguage = ""
+        if (lang.isNotBlank() && lang != AppCompatDelegate.getApplicationLocales().toLanguageTags()) {
+            AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags(lang))
         }
     }
 

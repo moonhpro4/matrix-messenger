@@ -21,6 +21,11 @@ object ThemeManager {
         applyThemeMode(mode)
     }
 
+    /** Saves the choice without applying it yet (applied by applySavedTheme). */
+    fun storeThemeMode(context: Context, mode: ThemeMode) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit().putString(KEY_MODE, mode.name).apply()
+    }
+
     fun getThemeMode(context: Context): ThemeMode {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val saved = prefs.getString(KEY_MODE, ThemeMode.AUTO.name)

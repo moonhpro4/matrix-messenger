@@ -73,7 +73,16 @@ class ChatActivity : AppCompatActivity() {
         if (uri != null) sendPickedFile(uri)
     }
 
-    private val playerListener: () -> Unit = { refreshVisible() }
+    private var lastPlayingId: String? = null
+    private val playerListener: () -> Unit = {
+        // Called ~20 times a second while playing: only redraw the rows involved.
+        val now = VoicePlayer.currentId
+        listOf(lastPlayingId, now).distinct().forEach { id ->
+            val pos = adapter.positionOf(id)
+            if (pos >= 0) adapter.notifyItemChanged(pos)
+        }
+        lastPlayingId = now
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -132,7 +141,9 @@ class ChatActivity : AppCompatActivity() {
 
     private fun bindHeader() {
         findViewById<TextView>(R.id.contactNameText).text = Avatars.displayName(otherUsername)
-        Avatars.load(findViewById<ImageView>(R.id.contactAvatar), otherUsername)
+        Avatars.load(findViewById<ImageView>(R.id.contactAvatar), otherUsername) {
+            findViewById<TextView>(R.id.contactNameText).text = Avatars.displayName(otherUsername)
+        }
     }
 
     private fun loadBadge() {
