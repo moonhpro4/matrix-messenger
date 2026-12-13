@@ -2,6 +2,9 @@ name: Build APK
 
 on:
   push:
+    branches:
+      - main
+      - 'claude/**'
     tags:
       - 'v*'
   workflow_dispatch: {}
@@ -20,8 +23,13 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+      # GitHub's Ubuntu runners already ship the Android SDK; the
+      # setup-android action's sdkmanager step was failing the build.
+      - name: Use preinstalled Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_SDK_ROOT" >> "$GITHUB_ENV"
+          echo "sdk.dir=$ANDROID_SDK_ROOT" >> local.properties
+          ls "$ANDROID_SDK_ROOT/platforms" "$ANDROID_SDK_ROOT/build-tools"
 
       - name: Write local.properties from secrets
         run: |
