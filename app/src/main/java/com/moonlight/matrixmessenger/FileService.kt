@@ -10,7 +10,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * Sends and receives files (photos, videos, APKs, archives... up to 1 GB).
+ * Sends and receives files (photos, videos, APKs, archives... up to 2 GB).
  *
  * Files are NOT stored in the chat message and do NOT pass through the
  * server's memory. The flow is:
@@ -23,7 +23,7 @@ import java.net.URL
  */
 object FileService {
 
-    const val MAX_FILE_BYTES = 1024L * 1024 * 1024 // 1 GB
+    const val MAX_FILE_BYTES = 2048L * 1024 * 1024 // 2 GB (matches MAX_FILE_BYTES on the server)
 
     /** The lightweight reference that goes inside a chat message. */
     data class FileRef(
@@ -81,7 +81,7 @@ object FileService {
     ): FileRef {
         val (name, size) = describe(context, uri)
         require(size > 0) { "Could not read the file size" }
-        require(size <= MAX_FILE_BYTES) { "File is too large (max 1 GB)" }
+        require(size <= MAX_FILE_BYTES) { "File is too large (max 2 GB)" }
         val mime = mimetypeHint ?: context.contentResolver.getType(uri) ?: "application/octet-stream"
 
         // 1. init
