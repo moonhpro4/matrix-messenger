@@ -75,6 +75,31 @@ class CloudflareKvClient : KvStore {
         }
     }
 
+    /** Asks the server to email a login link. Returns an error message, or null if it was accepted. */
+    fun requestMagicLink(email: String): String? {
+        val conn = URL("$serverBase/auth/magic-link").openConnection() as HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 60_000
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            val body = org.json.JSONObject().put("email", email).toString().toByteArray(StandardCharsets.UTF_8)
+            conn.outputStream.use { it.write(body) }
+            val code = conn.responseCode
+            if (code in 200..299) null
+            else {
+                val text = conn.errorStream?.let { readStream(it) } ?: ""
+                try { org.json.JSONObject(text).optString("error", "") } catch (e: Exception) { "" }
+                    .ifBlank { "Couldn't send the email ($code)." }
+            }
+        } catch (e: Exception) {
+            "Couldn't reach the server. Check your connection."
+        } finally {
+            conn.disconnect()
+        }
+    }
+
     override fun get(key: String): String? {
         val url = URL(workerBase + URLEncoder.encode(key, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection

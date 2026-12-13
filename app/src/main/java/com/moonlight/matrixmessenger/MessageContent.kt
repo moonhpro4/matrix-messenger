@@ -41,6 +41,12 @@ sealed class MessageContent {
             "$FILE_PREFIX$fileId|${name.replace("|", "_").replace("]]", "__")}|$mime|$size]]"
     }
 
+    /** GIF or sticker sent from the keyboard. */
+    data class Image(val fileId: String, val size: Long, val mime: String, val sticker: Boolean) : MessageContent() {
+        fun toMessageText(): String =
+            (if (sticker) STICKER_PREFIX else GIF_PREFIX) + "$fileId|$size|$mime]]"
+    }
+
     /** A voice message from an older app version, with the audio inside the text. */
     data class LegacyVoice(val base64Audio: String) : MessageContent()
 
@@ -48,6 +54,8 @@ sealed class MessageContent {
         const val VOICE_PREFIX = "[[VOICE:"
         const val FILE_PREFIX = "[[FILE:"
         const val LEGACY_VOICE_PREFIX = "[[VOICE_MP3_B64]]"
+        const val GIF_PREFIX = "[[GIF:"
+        const val STICKER_PREFIX = "[[STICKER:"
 
         fun parse(text: String): MessageContent {
             if (text.startsWith(LEGACY_VOICE_PREFIX)) {
@@ -61,6 +69,13 @@ sealed class MessageContent {
                     if (duration != null && size != null) {
                         return Voice(p[0], duration, decodeWaveform(p[2]), size)
                     }
+                }
+            }
+            for ((prefix, sticker) in listOf(GIF_PREFIX to false, STICKER_PREFIX to true)) {
+                if (text.startsWith(prefix) && text.endsWith("]]")) {
+                    val p = text.removePrefix(prefix).removeSuffix("]]").split("|")
+                    val size = p.getOrNull(1)?.toLongOrNull()
+                    if (p.size == 3 && size != null) return Image(p[0], size, p[2], sticker)
                 }
             }
             if (text.startsWith(FILE_PREFIX) && text.endsWith("]]")) {
@@ -79,6 +94,7 @@ sealed class MessageContent {
             is Voice -> "🎤 Voice message (${formatDuration(c.durationMs)})"
             is LegacyVoice -> "🎤 Voice message"
             is File -> if (c.isAudio) "🎵 ${c.name}" else "📄 ${c.name}"
+            is Image -> if (c.sticker) "Sticker" else "GIF"
         }
 
         fun isAudioFile(name: String, mime: String): Boolean {

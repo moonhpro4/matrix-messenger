@@ -16,6 +16,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import com.bumptech.glide.Glide
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import java.io.File
 import java.text.SimpleDateFormat
@@ -48,6 +49,7 @@ class ChatAdapter(
         private const val T_VOICE = 2
         private const val T_AUDIO = 3
         private const val T_FILE = 4
+        private const val T_IMAGE = 5
 
         fun buildItems(messages: List<ChatMessage>, sending: List<Outbox.Pending>): List<ChatItem> {
             val out = ArrayList<ChatItem>()
@@ -99,13 +101,16 @@ class ChatAdapter(
 
     override fun getItemViewType(position: Int): Int = when (val item = items[position]) {
         is ChatItem.Day -> T_DAY
-        is ChatItem.Sending -> if (item.pending.kind == Outbox.Kind.VOICE) T_VOICE else {
-            if (MessageContent.isAudioFile(item.pending.name, item.pending.mime)) T_AUDIO else T_FILE
+        is ChatItem.Sending -> when (item.pending.kind) {
+            Outbox.Kind.VOICE -> T_VOICE
+            Outbox.Kind.GIF, Outbox.Kind.STICKER -> T_IMAGE
+            Outbox.Kind.FILE -> if (MessageContent.isAudioFile(item.pending.name, item.pending.mime)) T_AUDIO else T_FILE
         }
         is ChatItem.Msg -> when (val c = item.content) {
             is MessageContent.Text -> T_TEXT
             is MessageContent.Voice, is MessageContent.LegacyVoice -> T_VOICE
             is MessageContent.File -> if (c.isAudio) T_AUDIO else T_FILE
+            is MessageContent.Image -> T_IMAGE
         }
     }
 
@@ -116,6 +121,7 @@ class ChatAdapter(
             T_TEXT -> R.layout.item_message_text
             T_VOICE -> R.layout.item_message_voice
             T_AUDIO -> R.layout.item_message_audio
+            T_IMAGE -> R.layout.item_message_gif
             else -> R.layout.item_message_file
         }
         return object : RecyclerView.ViewHolder(inf.inflate(layout, parent, false)) {}
@@ -200,6 +206,7 @@ class ChatAdapter(
             is MessageContent.Voice -> bindVoice(v, m, outgoing, c.fileId, c.durationMs, c.waveform, c.size)
             is MessageContent.LegacyVoice -> bindLegacyVoice(v, m, outgoing, c)
             is MessageContent.File -> if (c.isAudio) bindAudioFile(v, m, outgoing, c) else bindFile(v, m, outgoing, c)
+            is MessageContent.Image -> bindImage(v, m, outgoing, c)
         }
     }
 
@@ -397,6 +404,60 @@ class ChatAdapter(
         v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
     }
 
+    /** GIFs sit in a bubble; stickers float on the chat background like WhatsApp. */
+    private fun styleImage(v: View, sticker: Boolean, outgoing: Boolean) {
+        val bubble = v.findViewById<LinearLayout>(R.id.bubble)
+        val image = v.findViewById<ImageView>(R.id.image)
+        val d = context.resources.displayMetrics.density
+        if (sticker) {
+            bubble.background = null
+            bubble.elevation = 0f
+        } else {
+            bubble.setBackgroundResource(if (outgoing) R.drawable.bg_bubble_out else R.drawable.bg_bubble_in)
+            bubble.elevation = d
+        }
+        val size = ((if (sticker) 150 else 220) * d).toInt()
+        image.layoutParams.width = size
+        image.layoutParams.height = size
+        image.requestLayout()
+        v.findViewById<View>(R.id.gifLabel).visibility = if (sticker) View.GONE else View.VISIBLE
+    }
+
+    private fun bindImage(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.Image) {
+        styleImage(v, c.sticker, outgoing)
+        val image = v.findViewById<ImageView>(R.id.image)
+        val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        val name = "image." + (if (c.mime.contains("gif")) "gif" else c.mime.substringAfter("/", "png"))
+
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, name, c.size)
+        val state = LocalMedia.state(context, c.fileId)
+        val file = LocalMedia.find(context, c.fileId)
+
+        progress.visibility = if (state == LocalMedia.State.DOWNLOADING) View.VISIBLE else View.GONE
+        if (state == LocalMedia.State.DOWNLOADING) {
+            progress.setProgressCompat(((LocalMedia.downloading[c.fileId] ?: 0f) * 100).toInt(), true)
+        }
+        if (file != null) {
+            if (image.tag != file.path) {
+                image.tag = file.path
+                Glide.with(image).load(file).into(image)
+            }
+        } else {
+            image.tag = null
+            Glide.with(image).clear(image)
+            image.setImageDrawable(null)
+        }
+        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+        v.setOnClickListener {
+            when {
+                file != null -> {}
+                state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, name, c.size)
+                else -> explainMissing(state, outgoing)
+            }
+        }
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
+    }
+
     // ---------------- messages still being sent ----------------
 
     private fun bindSending(v: View, p: Outbox.Pending) {
@@ -419,6 +480,15 @@ class ChatAdapter(
                 v.findViewById<TextView>(R.id.durationText).text = MessageContent.formatDuration(p.durationMs)
                 v.findViewById<View>(R.id.playButton).visibility = View.INVISIBLE
                 bindAvatars(v, true, p.localId, listened = false)
+            }
+            Outbox.Kind.GIF, Outbox.Kind.STICKER -> {
+                styleImage(v, p.kind == Outbox.Kind.STICKER, true)
+                val image = v.findViewById<ImageView>(R.id.image)
+                val src = p.source
+                if (src != null && image.tag != src.path) {
+                    image.tag = src.path
+                    Glide.with(image).load(src).into(image)
+                }
             }
             Outbox.Kind.FILE -> {
                 v.findViewById<TextView>(R.id.fileNameText).text = p.name
@@ -449,6 +519,9 @@ class ChatAdapter(
                 options.add("Delete from this phone" to { confirmDelete(c.fileId) })
             }
             is MessageContent.Voice -> if (file != null) {
+                options.add("Delete from this phone" to { confirmDelete(c.fileId) })
+            }
+            is MessageContent.Image -> if (file != null) {
                 options.add("Delete from this phone" to { confirmDelete(c.fileId) })
             }
             is MessageContent.LegacyVoice -> {}

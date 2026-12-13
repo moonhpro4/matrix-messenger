@@ -166,6 +166,8 @@ class HomeActivity : AppCompatActivity() {
                             when (val c = MessageContent.parse(m.text)) {
                                 is MessageContent.Voice -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, "voice.m4a", c.size)
                                 is MessageContent.File -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, c.name, c.size)
+                                is MessageContent.Image -> LocalMedia.autoDownload(this@HomeActivity, c.fileId,
+                                    "image." + (if (c.mime.contains("gif")) "gif" else c.mime.substringAfter("/", "png")), c.size)
                                 else -> {}
                             }
                         }
