@@ -121,6 +121,7 @@ class NotificationService : Service() {
         if (System.currentTimeMillis() / 1000 - flag!!.startedAt > 180) return
         if (try { contactService.isBlocked(me, flag.caller) } catch (e: Exception) { false }) return
         handledCalls.add(id)
+        TurnConfig.refresh()
         ringingFor = id
         ringingCaller = flag.caller
 

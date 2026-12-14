@@ -1756,7 +1756,16 @@ input.addEventListener("paste", async (e) => {
 //   call:<callee>              the call itself (RINGING / ANSWERED / DECLINED / ENDED / MISSED)
 //   call-offer:<callee>        caller's SDP        call-answer:<caller>   callee's SDP
 //   call-ice:<to>:<from>       ICE candidates sent from <from> to <to>
-const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+// Connection servers: STUN, plus a TURN relay from our server when it has one (for strict networks).
+let ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+let iceLoadedAt = 0;
+async function loadIce() {
+  if (Date.now() - iceLoadedAt < 3 * 3600e3) return;
+  try {
+    const j = await (await fetch(API + "/turn")).json();
+    if (Array.isArray(j.iceServers) && j.iceServers.length) { ICE_SERVERS = j.iceServers; iceLoadedAt = Date.now(); }
+  } catch (e) { /* keep the defaults */ }
+}
 let call = null;
 const seenCalls = new Set();
 const kvDel = (key) => fetch(API + "/kv/" + encodeURIComponent(key), { method: "DELETE" }).catch(() => {});
@@ -2039,6 +2048,7 @@ async function startCall(video) {
   inCallButtons();
   setCallStatusText("Calling…");
   c.sound = playSound("calling_sound", true);
+  await loadIce();
   try {
     // Clear anything left from an old call between the two of us.
     await Promise.all([kvDel("call-answer:" + me), kvDel("call-ice:" + me + ":" + other), kvDel("call-ice:" + other + ":" + me), kvDel("call-offer:" + other)]);
@@ -2135,6 +2145,8 @@ async function answerCall(video) {
   showLocal(c.local);
   inCallButtons();
   setCallStatus(me, "ANSWERED");
+  await loadIce();
+  if (call !== c) return;
   c.pc = newPeerConnection();
   c.camTrack = c.local.getVideoTracks()[0] || null;
   watchRemoteVideo(c);
@@ -2698,8 +2710,10 @@ async function setMeetCam(on) {
 }
 const meetVideoSender = (p) => { const t = p.pc && p.pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === "video"); return t && t.sender; };
 
-function joinMeet(name) {
+async function joinMeet(name) {
   const m = meet;
+  await loadIce();
+  if (meet !== m) return;
   m.name = name;
   const ui = document.getElementById("meetUi");
   ui.querySelector(".pre .bigbtn").disabled = true;
@@ -2967,6 +2981,7 @@ window.addEventListener("hashchange", () => { const id = (location.hash.match(/m
 
 // ---------- boot ----------
 fetch(API + "/rryyt").catch(() => {});   // wake the server early
+loadIce();
 if (!window.crypto || !crypto.subtle) {
   document.body.innerHTML = '<p style="padding:40px;text-align:center">Please open Matrix Messenger Web over https.</p>';
 } else {
