@@ -166,19 +166,23 @@ class ChatAdapter(
     }
 
     // What to say when a file isn't on this phone.
-    private fun missingText(state: LocalMedia.State, outgoing: Boolean): String? = when (state) {
+    private fun missingText(state: LocalMedia.State, outgoing: Boolean, fileId: String): String? = when (state) {
         LocalMedia.State.DELETED_BY_ME ->
             if (outgoing) "You deleted this from your phone."
             else "You deleted this. Please tell ${otherName()} to resend it."
-        LocalMedia.State.UNAVAILABLE ->
-            "This file is no longer available. Please ask ${otherName()} to resend it."
+        LocalMedia.State.UNAVAILABLE -> when {
+            outgoing -> "Not on this phone."
+            FileResend.state(fileId) == FileResend.State.MISSING ->
+                "This file is no longer available. Please ask ${otherName()} to resend it."
+            else -> "Getting this again from ${otherName()}. It downloads as soon as they open Matrix Messenger."
+        }
         LocalMedia.State.WAITING ->
             if (outgoing) "Not on this phone (sent from another device)." else null
         else -> null
     }
 
-    private fun explainMissing(state: LocalMedia.State, outgoing: Boolean) {
-        val text = missingText(state, outgoing) ?: return
+    private fun explainMissing(state: LocalMedia.State, outgoing: Boolean, fileId: String) {
+        val text = missingText(state, outgoing, fileId) ?: return
         AlertDialog.Builder(context)
             .setMessage(text)
             .setPositiveButton("OK", null)
@@ -237,7 +241,7 @@ class ChatAdapter(
         val wave = v.findViewById<WaveformView>(R.id.waveform)
         val duration = v.findViewById<TextView>(R.id.durationText)
 
-        if (!outgoing) LocalMedia.autoDownload(context, fileId, "voice.m4a", size)
+        if (!outgoing) LocalMedia.autoDownload(context, fileId, "voice.m4a", size, me, other)
         val state = LocalMedia.state(context, fileId)
         val file = LocalMedia.find(context, fileId)
 
@@ -251,14 +255,14 @@ class ChatAdapter(
         }
         play.visibility = if (state == LocalMedia.State.DOWNLOADING) View.INVISIBLE else View.VISIBLE
         play.alpha = if (file != null) 1f else 0.4f
-        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+        setStatus(v, if (file == null) missingText(state, outgoing, fileId) else null)
 
         val label = if (outgoing) "You" else otherName()
         play.setOnClickListener {
             if (file == null) {
                 if (state == LocalMedia.State.WAITING && !outgoing) {
                     LocalMedia.retry(context, fileId, "voice.m4a", size)
-                } else explainMissing(state, outgoing)
+                } else explainMissing(state, outgoing, fileId)
                 return@setOnClickListener
             }
             startOrToggle(playKey, file, label)
@@ -327,7 +331,7 @@ class ChatAdapter(
         val duration = v.findViewById<TextView>(R.id.durationText)
         v.findViewById<TextView>(R.id.fileNameText).text = c.name
 
-        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size)
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size, me, other)
         val state = LocalMedia.state(context, c.fileId)
         val file = LocalMedia.find(context, c.fileId)
 
@@ -347,13 +351,13 @@ class ChatAdapter(
         }
         play.visibility = if (state == LocalMedia.State.DOWNLOADING) View.INVISIBLE else View.VISIBLE
         play.alpha = if (file != null) 1f else 0.4f
-        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+        setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
 
         val label = if (outgoing) "You" else otherName()
         play.setOnClickListener {
             if (file == null) {
                 if (state == LocalMedia.State.WAITING && !outgoing) LocalMedia.retry(context, c.fileId, c.name, c.size)
-                else explainMissing(state, outgoing)
+                else explainMissing(state, outgoing, c.fileId)
                 return@setOnClickListener
             }
             startOrToggle(playKey, file, label)
@@ -376,7 +380,7 @@ class ChatAdapter(
         v.findViewById<TextView>(R.id.fileInfoText).text =
             MessageContent.formatSize(c.size) + if (ext.isNotBlank()) " · $ext" else ""
 
-        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size)
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size, me, other)
         val state = LocalMedia.state(context, c.fileId)
         val file = LocalMedia.find(context, c.fileId)
 
@@ -385,7 +389,7 @@ class ChatAdapter(
             progress.setProgressCompat(((LocalMedia.downloading[c.fileId] ?: 0f) * 100).toInt(), true)
         }
         icon.visibility = if (state == LocalMedia.State.DOWNLOADING || file != null) View.GONE else View.VISIBLE
-        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+        setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
 
         v.setOnClickListener {
             when {
@@ -393,7 +397,7 @@ class ChatAdapter(
                     Toast.makeText(context, "No app on this phone can open this file", Toast.LENGTH_SHORT).show()
                 }
                 state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, c.name, c.size)
-                else -> explainMissing(state, outgoing)
+                else -> explainMissing(state, outgoing, c.fileId)
             }
         }
         v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
@@ -423,7 +427,7 @@ class ChatAdapter(
         val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
         val name = "image." + (if (c.mime.contains("gif")) "gif" else c.mime.substringAfter("/", "png"))
 
-        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, name, c.size)
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, name, c.size, me, other)
         val state = LocalMedia.state(context, c.fileId)
         val file = LocalMedia.find(context, c.fileId)
 
@@ -441,12 +445,12 @@ class ChatAdapter(
             Glide.with(image).clear(image)
             image.setImageDrawable(null)
         }
-        setStatus(v, if (file == null) missingText(state, outgoing) else null)
+        setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
         v.setOnClickListener {
             when {
                 file != null -> {}
                 state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, name, c.size)
-                else -> explainMissing(state, outgoing)
+                else -> explainMissing(state, outgoing, c.fileId)
             }
         }
         v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
