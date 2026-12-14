@@ -35,6 +35,23 @@
         <activity android:name=".WelcomeActivity" android:exported="false" android:theme="@style/Theme.MatrixMessenger.Welcome" />
         <activity android:name=".HomeActivity" android:exported="false" />
         <activity android:name=".ChatActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- Shows Matrix Messenger in other apps' Share menu -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:label="Matrix Messenger"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
+        </activity>
         <activity android:name=".ProfileActivity" android:exported="false" />
         <service
             android:name=".NotificationService"
