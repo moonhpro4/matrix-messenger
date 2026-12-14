@@ -156,7 +156,9 @@ class CallActivity : AppCompatActivity() {
         remoteVideoView.init(eglBase.eglBaseContext, null)
         localVideoView.init(eglBase.eglBaseContext, null)
 
-        val rtcConfig = PeerConnection.RTCConfiguration(ICE_SERVERS).apply {
+        // Includes the TURN relay when our server has one.
+        TurnConfig.ensure()
+        val rtcConfig = PeerConnection.RTCConfiguration(TurnConfig.servers()).apply {
             // Browsers only speak Unified Plan, so calls with the web need it too.
             sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
         }

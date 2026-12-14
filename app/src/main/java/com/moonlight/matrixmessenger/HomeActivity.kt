@@ -69,6 +69,7 @@ class HomeActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.welcomeText).text = "Welcome, $currentUsername"
         setUpNotifications()
         announceShared()
+        TurnConfig.prefetch()
 
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)
