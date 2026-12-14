@@ -4,41 +4,43 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Matrix Messenger Web</title>
-<meta name="theme-color" content="#008069">
+<meta name="theme-color" content="#3700B3">
 <style>
   :root {
-    --header: #008069; --accent: #25D366; --send: #00A884; --chat-bg: #EFEAE2;
-    --out: #D9FDD3; --in: #FFFFFF; --text: #111B21; --dim: #667781; --line: #E9EDEF;
-    --panel: #FFFFFF; --side: #F0F2F5; --danger: #EA0038; --tick: #53BDEB; --wave: #B3BCC2;
+    --header: #6200EE; --header-dark: #3700B3; --accent: #3366CC; --send: #3366CC; --chat-bg: #FFFFFF;
+    --out: #E6ECFA; --in: #F1F1F1; --text: #212121; --dim: #757575; --line: #E0E0E0;
+    --panel: #FFFFFF; --side: #F5F5F5; --danger: #CC0000; --tick: #3366CC; --wave: #BDBDBD;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --header: #202C33; --chat-bg: #0B141A; --out: #005C4B; --in: #202C33; --text: #E9EDEF;
-      --dim: #8696A0; --line: #222D34; --panel: #111B21; --side: #202C33; --wave: #5E6B73;
+      --header: #3700B3; --header-dark: #23007A; --chat-bg: #121212; --out: #26324D; --in: #2A2A2A; --text: #EEEEEE;
+      --send: #6E9BF0; --accent: #6E9BF0; --dim: #A0A0A0; --line: #333333; --panel: #121212; --side: #1E1E1E; --wave: #555555;
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; margin: 0; }
-  body { font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; color: var(--text); background: var(--side); font-size: 15px; }
+  body { font-family: Roboto, -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: var(--text); background: var(--side); font-size: 15px; }
   button { font: inherit; cursor: pointer; }
   input, textarea { font: inherit; color: var(--text); }
   .hidden { display: none !important; }
 
   /* Auth */
-  #auth { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: linear-gradient(var(--header) 0 220px, var(--side) 220px); }
-  .card { background: var(--panel); border-radius: 12px; padding: 32px 28px; width: 100%; max-width: 400px; box-shadow: 0 2px 12px rgba(0,0,0,.12); }
-  .brand { color: #fff; font-weight: 600; font-size: 18px; margin-bottom: 22px; display: flex; gap: 10px; align-items: center; }
+  #auth { min-height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 24px; background: var(--panel); }
+  .card { background: var(--panel); padding: 8px 4px; width: 100%; max-width: 400px; }
+  .brand { text-align: center; margin-bottom: 18px; }
+  .brand b { display: block; color: var(--header); font-size: 26px; }
+  .brand span { color: var(--dim); font-size: 14px; }
   .card h1 { font-size: 22px; font-weight: 500; margin: 0 0 6px; }
   .card p.sub { color: var(--dim); margin: 0 0 22px; font-size: 14px; line-height: 1.5; }
   .field { display: block; margin-bottom: 14px; }
   .field span { display: block; font-size: 13px; color: var(--dim); margin-bottom: 5px; }
-  .field input { width: 100%; padding: 11px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); outline: none; }
-  .field input:focus { border-color: var(--send); }
-  .btn { width: 100%; padding: 11px; border: 0; border-radius: 22px; background: var(--send); color: #fff; font-weight: 500; }
+  .field input { width: 100%; padding: 10px 2px; border: 0; border-bottom: 1px solid #9E9E9E; border-radius: 0; background: transparent; outline: none; }
+  .field input:focus { border-bottom: 2px solid var(--header); }
+  .btn { width: 100%; padding: 11px; border: 0; border-radius: 4px; background: var(--header); color: #fff; font-weight: 500; text-transform: uppercase; letter-spacing: .5px; box-shadow: 0 2px 2px rgba(0,0,0,.2); }
   .btn:disabled { opacity: .6; cursor: default; }
-  .btn.ghost { background: none; color: var(--send); margin-top: 6px; }
+  .btn.ghost { background: none; color: var(--send); margin-top: 6px; box-shadow: none; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -6px 0 14px; }
-  .chip { border: 1px solid var(--line); background: var(--side); color: var(--text); border-radius: 14px; padding: 4px 10px; font-size: 13px; }
+  .chip { border: 1px solid var(--line); background: var(--side); color: var(--text); border-radius: 4px; padding: 4px 10px; font-size: 13px; }
   .err { color: var(--danger); font-size: 13.5px; min-height: 18px; margin: 4px 0 10px; }
   .avatar-pick { display: flex; flex-direction: column; align-items: center; gap: 8px; margin-bottom: 18px; }
   .avatar-pick img, .avatar-pick .ph { width: 96px; height: 96px; border-radius: 50%; object-fit: cover; }
@@ -47,20 +49,29 @@
   #app { height: 100%; display: flex; max-width: 1600px; margin: 0 auto; background: var(--panel); }
   #side { width: 380px; min-width: 300px; border-right: 1px solid var(--line); display: flex; flex-direction: column; background: var(--panel); }
   #main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-  .bar { height: 60px; display: flex; align-items: center; gap: 12px; padding: 0 14px; background: var(--side); flex-shrink: 0; }
+  .bar { height: 56px; display: flex; align-items: center; gap: 12px; padding: 0 8px 0 16px; background: var(--header); color: #fff; flex-shrink: 0; box-shadow: 0 2px 4px rgba(0,0,0,.2); z-index: 2; }
   .bar .title { flex: 1; min-width: 0; }
   .bar .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: flex; align-items: center; gap: 4px; }
-  .bar .status { font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bar .status { font-size: 13px; color: rgba(255,255,255,.8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .icon-btn { background: none; border: 0; width: 40px; height: 40px; border-radius: 50%; color: var(--dim); display: grid; place-items: center; flex-shrink: 0; }
   .icon-btn:hover { background: rgba(0,0,0,.06); }
+  .bar .icon-btn { color: #fff; }
+  .bar .icon-btn:hover { background: rgba(255,255,255,.15); }
+  .bar .verified { fill: #fff; }
+  #side .bar .name { font-weight: 700; font-size: 20px; }
   .icon-btn svg { width: 22px; height: 22px; fill: currentColor; }
   .av { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; flex-shrink: 0; background: #DFE5E7; }
   .av.lg { width: 49px; height: 49px; }
-  .search { padding: 8px 12px; border-bottom: 1px solid var(--line); }
-  .search input { width: 100%; border: 0; background: var(--side); border-radius: 8px; padding: 8px 14px; outline: none; }
+  .search { padding: 10px 16px 0; }
+  .search input { width: 100%; border: 0; border-bottom: 1px solid #9E9E9E; background: transparent; padding: 10px 2px; outline: none; }
+  .search input:focus { border-bottom: 2px solid var(--header); }
+  .label { padding: 14px 16px 6px; font-weight: 500; }
+  #side { position: relative; }
+  .fab { position: absolute; right: 18px; bottom: 18px; width: 56px; height: 56px; border-radius: 50%; border: 0; background: var(--header); color: #fff; font-size: 30px; line-height: 1; box-shadow: 0 3px 6px rgba(0,0,0,.3); }
   #chats { flex: 1; overflow-y: auto; }
   .row { display: flex; gap: 12px; align-items: center; padding: 0 14px; height: 72px; cursor: pointer; }
   .row:hover { background: var(--side); }
+  .row { user-select: none; -webkit-touch-callout: none; }
   .row.active { background: var(--side); }
   .row .body { flex: 1; min-width: 0; border-bottom: 1px solid var(--line); height: 100%; display: flex; flex-direction: column; justify-content: center; }
   .row .top, .row .bot { display: flex; justify-content: space-between; gap: 8px; }
@@ -73,8 +84,8 @@
   .empty-list { padding: 40px 24px; text-align: center; color: var(--dim); font-size: 14px; line-height: 1.6; }
   .verified { width: 16px; height: 16px; fill: var(--send); flex-shrink: 0; }
 
-  #welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--dim); background: var(--side); border-bottom: 6px solid var(--accent); padding: 24px; }
-  #welcome h2 { color: var(--text); font-weight: 300; font-size: 30px; margin: 18px 0 10px; }
+  #welcome { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: var(--dim); background: var(--side); padding: 24px; }
+  #welcome h2 { color: var(--header); font-weight: 500; font-size: 30px; margin: 18px 0 10px; }
   #welcome p { max-width: 440px; line-height: 1.6; font-size: 14px; }
 
   #chat { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -84,11 +95,9 @@
   .m { display: flex; margin: 2px 0; }
   .m.out { justify-content: flex-end; }
   .m.first { margin-top: 10px; }
-  .bub { max-width: min(65%, 560px); background: var(--in); border-radius: 8px; padding: 6px 8px 8px 9px; box-shadow: 0 1px .5px rgba(0,0,0,.13); position: relative; word-wrap: break-word; overflow-wrap: anywhere; }
+  .bub { max-width: min(65%, 560px); background: var(--in); border-radius: 12px; padding: 6px 10px 8px 10px; position: relative; word-wrap: break-word; overflow-wrap: anywhere; }
   .m.out .bub { background: var(--out); }
-  .m.first.in .bub { border-top-left-radius: 0; }
-  .m.first.out .bub { border-top-right-radius: 0; }
-  .txt { white-space: pre-wrap; line-height: 1.4; }
+    .txt { white-space: pre-wrap; line-height: 1.4; }
   .txt a { color: #027EB5; }
   .txt.deleted { color: var(--dim); font-style: italic; }
   .quote { background: rgba(51,102,204,.1); border-left: 4px solid var(--send); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; cursor: pointer; display: flex; flex-direction: column; font-size: 13px; }
@@ -119,25 +128,26 @@
   .progress { height: 3px; background: rgba(0,0,0,.1); border-radius: 2px; margin-top: 6px; overflow: hidden; }
   .progress b { display: block; height: 100%; background: var(--send); width: 0; }
 
-  #composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; background: var(--side); flex-shrink: 0; }
-  #composer textarea { flex: 1; resize: none; border: 0; border-radius: 8px; padding: 10px 12px; max-height: 120px; outline: none; background: var(--panel); line-height: 1.35; }
+  #composer { display: flex; align-items: flex-end; gap: 8px; padding: 8px 12px; background: var(--panel); border-top: 1px solid var(--line); flex-shrink: 0; }
+  #composer textarea { flex: 1; resize: none; border: 1px solid var(--line); border-radius: 4px; padding: 10px 12px; max-height: 120px; outline: none; background: var(--panel); line-height: 1.35; }
   #sendBtn { background: var(--send); color: #fff; }
   #sendBtn:hover { background: var(--send); filter: brightness(1.05); }
   .blocked-note { padding: 14px; text-align: center; color: var(--dim); background: var(--side); font-size: 14px; }
 
   /* Dialogs and toasts */
   .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
-  .dialog { background: var(--panel); border-radius: 10px; padding: 22px; width: 100%; max-width: 380px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
+  .dialog { background: var(--panel); border-radius: 4px; padding: 22px; width: 100%; max-width: 380px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
   .dialog h3 { margin: 0 0 8px; font-weight: 500; font-size: 18px; }
   .dialog p { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 0 0 16px; }
   .dialog .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-  .dialog .actions button { border: 0; background: none; color: var(--send); font-weight: 500; padding: 8px 12px; border-radius: 18px; }
-  .dialog .actions button.primary { background: var(--send); color: #fff; }
+  .dialog .actions button { border: 0; background: none; color: var(--header); font-weight: 500; padding: 8px 12px; border-radius: 4px; text-transform: uppercase; }
+  .dialog .actions button.primary { background: none; color: var(--header); }
+  .dialog .actions button.danger { color: var(--danger); }
   .pick { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 6px; border-radius: 6px; color: var(--text); }
   .pick:hover { background: var(--side); }
   #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #323739; color: #fff; padding: 11px 18px; border-radius: 8px; font-size: 14px; z-index: 40; box-shadow: 0 4px 14px rgba(0,0,0,.3); max-width: 90vw; }
-  .soon { display: inline-block; background: rgba(37,211,102,.15); color: var(--send); border-radius: 10px; padding: 2px 8px; font-size: 12px; font-weight: 600; margin-bottom: 10px; }
-  .menu { position: absolute; background: var(--panel); border-radius: 6px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 6px 0; z-index: 25; min-width: 180px; }
+  .soon { display: inline-block; background: rgba(98,0,238,.12); color: var(--send); border-radius: 10px; padding: 2px 8px; font-size: 12px; font-weight: 600; margin-bottom: 10px; }
+  .menu { position: absolute; background: var(--panel); border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 6px 0; z-index: 25; min-width: 180px; }
   .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 18px; color: var(--text); }
   .menu button:hover { background: var(--side); }
 
@@ -164,13 +174,14 @@
   <symbol id="i-video" viewBox="0 0 24 24"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></symbol>
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M19.005 3.175H4.674C3.642 3.175 3 3.789 3 4.821V21.02l3.544-3.514h12.461c1.033 0 2.064-1.06 2.064-2.093V4.821c-.001-1.032-1.032-1.646-2.064-1.646zm-4.989 9.869H7.041V11.1h6.975v1.944zm3-4H7.041V7.1h9.975v1.944z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4l1.4 1.4L7.8 11H20v2H7.8l5.6 5.6L12 20l-8-8 8-8z"/></symbol>
   <symbol id="i-user" viewBox="0 0 212 212"><path fill="#DFE5E7" d="M106 0C47.5 0 0 47.5 0 106s47.5 106 106 106 106-47.5 106-106S164.5 0 106 0z"/><path fill="#FFF" d="M173.6 164.9c-10.4-12.9-24.1-22.4-39.8-27.2 12.8-8.3 21.3-22.7 21.3-39.1 0-25.7-20.8-46.5-46.5-46.5S62.1 72.9 62.1 98.6c0 16.4 8.5 30.8 21.3 39.1-15.7 4.8-29.4 14.3-39.8 27.2 15.6 18.6 39 30.4 65 30.4s49.4-11.8 65-30.4z"/></symbol>
 </svg>
 
 <!-- Sign in / sign up -->
 <div id="auth" class="hidden">
-  <div class="brand"><svg width="26" height="26"><use href="#i-chat" fill="#fff"/></svg> MATRIX MESSENGER WEB</div>
+  <div class="brand"><b>Matrix Messenger</b><span>Free chat, messaging and calling</span></div>
 
   <div class="card" id="loginCard">
     <h1>Log in</h1>
@@ -221,13 +232,13 @@
 <div id="app" class="hidden">
   <aside id="side">
     <div class="bar">
-      <img class="av" id="meAv" alt="">
-      <div class="title"><div class="name" id="meName"></div><div class="status" id="meId"></div></div>
-      <button class="icon-btn" id="newChatBtn" title="New chat"><svg><use href="#i-chat"/></svg></button>
-      <button class="icon-btn" id="meMenuBtn" title="Menu"><svg><use href="#i-more"/></svg></button>
+      <div class="title"><div class="name" id="meName">Welcome</div></div>
+      <button class="icon-btn" id="meMenuBtn" title="Settings"><svg><use href="#i-gear"/></svg></button>
     </div>
-    <div class="search"><input id="filter" placeholder="Search chats"></div>
+    <div class="search"><input id="filter" placeholder="Search name@subdomain" autocapitalize="off"></div>
+    <div class="label">Your contacts:</div>
     <div id="chats"></div>
+    <button class="fab" id="newChatBtn" title="New chat">+</button>
   </aside>
 
   <main id="main">
@@ -479,7 +490,7 @@ async function loadProfile(identity, force) {
   const p = { name: "", avatar: null, verified: false, at: Date.now() };
   try {
     const j = await kvGet("profile:" + prefixOf(identity));
-    if (j) { const o = JSON.parse(j); p.name = o.name || ""; p.avatar = o.avatar || null; }
+    if (j) { const o = JSON.parse(j); p.name = o.name || ""; p.avatar = o.avatar || null; p.about = o.about || ""; }
   } catch (e) { /* no profile */ }
   try {
     const u = await getUser(identity);
@@ -638,6 +649,7 @@ function dialog(title, html, buttons) {
       const el = document.createElement("button");
       el.textContent = b.label;
       if (b.primary) el.className = "primary";
+      if (b.danger) el.className = "danger";
       el.onclick = () => close(b.value !== undefined ? b.value : b.label);
       actions.appendChild(el);
     }
@@ -798,13 +810,9 @@ $("pfSkip").onclick = () => startApp();
 async function startApp() {
   $("auth").classList.add("hidden");
   $("app").classList.remove("hidden");
-  $("meId").textContent = me;
-  $("meName").textContent = (parseId(me) || {}).user || me;
-  $("meAv").src = avatarSrc(me);
-  loadProfile(me, true).then(() => {
-    $("meName").innerHTML = esc(displayName(me)) + badge(me);
-    $("meAv").src = avatarSrc(me);
-  });
+  $("meName").textContent = "Welcome, " + me;
+  $("meName").title = me;
+  loadProfile(me, true).catch(() => {});
   $("chats").innerHTML = '<div class="empty-list">Loading your chats…</div>';
   await loadHidden();
   await refreshList();
@@ -843,7 +851,7 @@ function drawList() {
   const q = $("filter").value.trim().toLowerCase();
   const rows = chatRows.filter((r) => !q || r.id.includes(q) || displayName(r.id).toLowerCase().includes(q));
   if (!chatRows.length) {
-    $("chats").innerHTML = '<div class="empty-list">No chats yet.<br>Tap the chat icon above to message someone by their username@subdomain.</div>';
+    $("chats").innerHTML = '<div class="empty-list">Tap the + button to start a chat with someone by their username@subdomain.</div>';
     return;
   }
   if (!rows.length) { $("chats").innerHTML = '<div class="empty-list">No chats match your search.</div>'; return; }
@@ -857,9 +865,52 @@ function drawList() {
         <div class="bot"><span class="last">${esc(last)}</span>${unread ? `<span class="dot">${r.unread}</span>` : ""}</div>
       </div></div>`;
   }).join("");
-  $("chats").querySelectorAll(".row").forEach((el) => el.onclick = () => openChat(el.dataset.id));
+  $("chats").querySelectorAll(".row").forEach((el) => {
+    const id = el.dataset.id;
+    let timer = null, held = false;
+    el.onclick = () => { if (held) { held = false; return; } openChat(id); };
+    el.oncontextmenu = (e) => { e.preventDefault(); contactMenu(el, id); };
+    el.addEventListener("touchstart", () => {
+      held = false;
+      timer = setTimeout(() => { held = true; contactMenu(el, id); }, 500);
+    }, { passive: true });
+    for (const ev of ["touchend", "touchmove", "touchcancel"]) el.addEventListener(ev, () => clearTimeout(timer), { passive: true });
+  });
 }
 $("filter").oninput = drawList;
+$("filter").onkeydown = (e) => {
+  const v = $("filter").value.trim().toLowerCase();
+  if (e.key === "Enter" && v) findPerson(v);
+};
+
+function contactMenu(el, id) {
+  popupMenu(el.querySelector(".who") || el, [
+    ["Info", () => contactInfo(id)],
+    ["Delete contact", () => deleteContact(id)],
+  ]);
+}
+async function contactInfo(id) {
+  const p = parseId(id) || { user: id, sub: "-" };
+  const about = (profiles.get(id) || {}).about || "Hey there! I'm using Matrix Messenger.";
+  const go = await dialog("Info",
+    `<p>Name: ${esc(displayName(id))}<br>Username: ${esc(p.user)}<br>Subdomain: ${esc(p.sub)}<br><br>${esc(about)}</p>`,
+    [{ label: "Message", value: "chat" }, { label: "OK", value: null, primary: true }]);
+  if (go === "chat") openChat(id);
+}
+async function deleteContact(id) {
+  const ok = await dialog("Delete " + displayName(id) + "?",
+    "<p>They'll be removed from your contacts. If they message you again, they'll come back.</p>",
+    [{ label: "Cancel", value: null }, { label: "Delete", value: "yes", danger: true }]);
+  if (ok !== "yes") return;
+  try {
+    const cur = (await listContacts(me)).filter((c) => c !== id);
+    await kvPut("contacts:" + prefixOf(me), encodeArray(cur));
+    if (peer === id) closeChat();
+    chatRows = chatRows.filter((r) => r.id !== id);
+    drawList();
+    toast("Deleted " + displayName(id));
+  } catch (e) { toast("Couldn't delete. Check your connection."); }
+}
 
 // ---------- new chat (same rules as the app) ----------
 $("newChatBtn").onclick = async () => {

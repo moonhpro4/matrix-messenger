@@ -425,6 +425,7 @@ class HomeActivity : AppCompatActivity() {
             v.findViewById<TextView>(R.id.timeText).text = timeLabel(row.time)
             avatar.setOnClickListener(null)
             avatar.setOnLongClickListener(null)
+            v.setOnLongClickListener(null)
             when (row.kind) {
                 Row.Kind.CHAT, Row.Kind.NEW_PERSON -> {
                     Avatars.load(avatar, row.identity)
@@ -435,7 +436,10 @@ class HomeActivity : AppCompatActivity() {
                     name.text = Avatars.displayName(row.identity) + badge
                     v.setOnClickListener { if (row.kind == Row.Kind.CHAT) openChat(row.identity) else openOrAdd(row.identity) }
                     avatar.setOnClickListener { openProfile(row.identity) }
-                    if (row.kind == Row.Kind.CHAT) avatar.setOnLongClickListener { contactMenu(row.identity); true }
+                    if (row.kind == Row.Kind.CHAT) {
+                        avatar.setOnLongClickListener { contactMenu(row.identity); true }
+                        v.setOnLongClickListener { contactMenu(row.identity); true }
+                    }
                 }
                 Row.Kind.PUBLIC_SUBDOMAIN -> {
                     avatar.setImageResource(R.drawable.avatar_placeholder)
