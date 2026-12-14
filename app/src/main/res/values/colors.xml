@@ -1,22 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="wa_header">#008069</color>
+    <color name="wa_header">#6200EE</color>
+    <color name="wa_header_dark">#3700B3</color>
     <color name="wa_header_text">#FFFFFF</color>
-    <color name="wa_accent">#25D366</color>
-    <color name="wa_send">#00A884</color>
-    <color name="wa_chat_bg">#EFEAE2</color>
-    <color name="wa_bubble_out">#D9FDD3</color>
-    <color name="wa_bubble_in">#FFFFFF</color>
-    <color name="wa_text">#111B21</color>
-    <color name="wa_text_secondary">#667781</color>
-    <color name="wa_tick_read">#53BDEB</color>
+    <color name="wa_accent">#3366CC</color>
+    <color name="wa_send">#3366CC</color>
+    <color name="wa_chat_bg">#FFFFFF</color>
+    <color name="wa_bubble_out">#E6ECFA</color>
+    <color name="wa_bubble_in">#F1F1F1</color>
+    <color name="wa_text">#212121</color>
+    <color name="wa_text_secondary">#757575</color>
+    <color name="wa_tick_read">#3366CC</color>
     <color name="wa_surface">#FFFFFF</color>
-    <color name="wa_input_bg">#FFFFFF</color>
-    <color name="wa_divider">#E9EDEF</color>
-    <color name="wa_wave_played">#00A884</color>
-    <color name="wa_wave_unplayed">#B3BCC2</color>
+    <color name="wa_input_bg">#F1F1F1</color>
+    <color name="wa_divider">#E0E0E0</color>
+    <color name="wa_wave_played">#3366CC</color>
+    <color name="wa_wave_unplayed">#BDBDBD</color>
     <color name="wa_audio_file">#FF7043</color>
-    <color name="wa_danger">#EA0038</color>
-    <color name="wa_chip">#E7ECEE</color>
+    <color name="wa_danger">#CC0000</color>
+    <color name="wa_chip">#EEEEEE</color>
     <color name="wa_screen_bg">#FFFFFF</color>
 </resources>
