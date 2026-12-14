@@ -88,7 +88,7 @@ class LoginActivity : AppCompatActivity() {
     private fun setUpSubdomainStep() {
         val input = findViewById<EditText>(R.id.subdomainInput)
         val chips = findViewById<LinearLayout>(R.id.presetChips)
-        val presets = SubdomainService.PRESET_SUBDOMAINS
+        val presets = listOf(SubdomainService.OFFICIAL_SUBDOMAIN) + SubdomainService.PRESET_SUBDOMAINS
         val pad = (12 * resources.displayMetrics.density).toInt()
         for (p in presets) {
             chips.addView(TextView(this).apply {
