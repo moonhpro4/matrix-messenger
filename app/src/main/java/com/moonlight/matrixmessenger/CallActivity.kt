@@ -54,7 +54,12 @@ class CallActivity : AppCompatActivity() {
     private val callerUsername: String get() = if (isIncomingCall) otherUsername else currentUsername
     private val calleeUsername: String get() = if (isIncomingCall) currentUsername else otherUsername
 
+    private var videoTransceiver: RtpTransceiver? = null
+
     companion object {
+        // So the background service doesn't ring again while this screen is up.
+        @Volatile var isOpen = false
+
         private val ICE_SERVERS = listOf(
             PeerConnection.IceServer.builder("stun:stun.l.google.com:19302").createIceServer(),
             PeerConnection.IceServer.builder("stun:stun1.l.google.com:19302").createIceServer()
@@ -64,12 +69,29 @@ class CallActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_call)
+        isOpen = true
+        CallNotifications.stopRinging(this)
+        // Ring over the lock screen and turn the screen on, like a phone call.
+        if (android.os.Build.VERSION.SDK_INT >= 27) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
 
         currentUsername = intent.getStringExtra("username") ?: "unknown"
         otherUsername = intent.getStringExtra("otherUsername") ?: "unknown"
         val startAsVideo = intent.getBooleanExtra("startAsVideo", false)
         isIncomingCall = intent.getBooleanExtra("isIncoming", false)
         cameraEnabled = startAsVideo
+
+        // Calls need the microphone (and camera for video): ask now if we can't use them yet.
+        val needed = listOfNotNull(
+            android.Manifest.permission.RECORD_AUDIO,
+            if (startAsVideo) android.Manifest.permission.CAMERA else null
+        ).filter { androidx.core.content.ContextCompat.checkSelfPermission(this, it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
+        if (needed.isNotEmpty()) androidx.core.app.ActivityCompat.requestPermissions(this, needed.toTypedArray(), 77)
 
         bindViews()
         if (!initWebRtc()) {
@@ -79,14 +101,25 @@ class CallActivity : AppCompatActivity() {
         setUpLocalAudio()
         if (startAsVideo) {
             enableCamera()
+        } else {
+            localVideoView.visibility = android.view.View.INVISIBLE
+            cameraToggleButton.alpha = 0.4f
         }
         wireButtonListeners()
 
         if (isIncomingCall) {
-            callStatusText.text = "$otherUsername is calling..."
-            playRingtone()
-            startAnswererSignaling()
+            callStatusText.text = "${Avatars.displayName(otherUsername)} is calling..."
             pollForCallerHangUp()
+            if (intent.getBooleanExtra("autoAnswer", false)) {
+                acceptIncoming()
+            } else {
+                // Ring until they answer or decline.
+                playRingtone()
+                findViewById<android.view.View>(R.id.callControls).visibility = android.view.View.GONE
+                findViewById<android.view.View>(R.id.incomingControls).visibility = android.view.View.VISIBLE
+                findViewById<android.view.View>(R.id.acceptButton).setOnClickListener { acceptIncoming() }
+                findViewById<android.view.View>(R.id.declineButton).setOnClickListener { declineIncoming() }
+            }
         } else {
             callStatusText.text = "Calling $otherUsername..."
             playCallingSound()
@@ -189,6 +222,13 @@ class CallActivity : AppCompatActivity() {
         localAudioTrack = peerConnectionFactory.createAudioTrack("audio0", audioSource)
         localAudioTrack?.setEnabled(micEnabled)
         peerConnection.addTrack(localAudioTrack)
+        // The caller always offers video too, so either side can turn the camera on mid-call.
+        if (!isIncomingCall) {
+            videoTransceiver = peerConnection.addTransceiver(
+                MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO,
+                RtpTransceiver.RtpTransceiverInit(RtpTransceiver.RtpTransceiverDirection.SEND_RECV)
+            )
+        }
     }
 
     private fun startCallerSignaling() {
@@ -248,6 +288,8 @@ class CallActivity : AppCompatActivity() {
                     peerConnection.setRemoteDescription(object : SimpleSdpObserver() {
                         override fun onSetSuccess() {
                             remoteDescriptionSet = true
+                            // Be ready to send video back on the video line the caller offered.
+                            runOnUiThread { adoptVideoTransceiver() }
                             val sdpConstraints = MediaConstraints()
                             peerConnection.createAnswer(object : SimpleSdpObserver() {
                                 override fun onCreateSuccess(answerDesc: SessionDescription?) {
@@ -378,6 +420,25 @@ class CallActivity : AppCompatActivity() {
         callingSoundPlayer?.stop(); callingSoundPlayer?.release(); callingSoundPlayer = null
     }
 
+    private fun acceptIncoming() {
+        stopAllCallSounds()
+        findViewById<android.view.View>(R.id.incomingControls).visibility = android.view.View.GONE
+        findViewById<android.view.View>(R.id.callControls).visibility = android.view.View.VISIBLE
+        callStatusText.text = "Connecting..."
+        if (!markedAnswered) {
+            markedAnswered = true
+            Thread { try { callService.answerCall(currentUsername) } catch (e: Exception) {} }.start()
+        }
+        startAnswererSignaling()
+    }
+
+    private fun declineIncoming() {
+        signalingActive = false
+        stopAllCallSounds()
+        Thread { try { callService.declineCall(currentUsername) } catch (e: Exception) {} }.start()
+        finish()
+    }
+
     // On an incoming call: notice when the caller hangs up or gives up.
     private fun pollForCallerHangUp() {
         val poll = object : Runnable {
@@ -434,7 +495,17 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun toggleCamera() {
-        if (cameraEnabled) disableCamera() else enableCamera()
+        if (cameraEnabled) { disableCamera(); return }
+        if (androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.CAMERA) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            androidx.core.app.ActivityCompat.requestPermissions(this, arrayOf(android.Manifest.permission.CAMERA), 78)
+            return
+        }
+        enableCamera()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == 78 && grantResults.firstOrNull() == android.content.pm.PackageManager.PERMISSION_GRANTED) enableCamera()
     }
 
     private fun enableCamera() {
@@ -459,6 +530,22 @@ class CallActivity : AppCompatActivity() {
         localVideoTrack = peerConnectionFactory.createVideoTrack("video0", newVideoSource)
         localVideoTrack?.addSink(localVideoView)
         localVideoTrack?.setEnabled(true)
+        localVideoView.visibility = android.view.View.VISIBLE
+        val transceiver = videoTransceiver
+        if (transceiver != null) {
+            // No renegotiation needed: just start sending on the existing video line.
+            transceiver.sender.setTrack(localVideoTrack, false)
+            cameraEnabled = true
+            cameraToggleButton.alpha = 1.0f
+            return
+        }
+        if (isIncomingCall) {
+            // Answering: the camera joins the caller's video line once we have their offer.
+            if (remoteDescriptionSet) Toast.makeText(this, "The other person needs to update Matrix to see your camera", Toast.LENGTH_LONG).show()
+            cameraEnabled = true
+            cameraToggleButton.alpha = 1.0f
+            return
+        }
         peerConnection.addTrack(localVideoTrack)
 
         cameraEnabled = true
@@ -473,9 +560,11 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun disableCamera() {
-        cameraCapturer?.stopCapture()
+        videoTransceiver?.sender?.setTrack(null, false)
+        try { cameraCapturer?.stopCapture() } catch (e: Exception) { }
         cameraCapturer?.dispose()
         cameraCapturer = null
+        if (::localVideoView.isInitialized) localVideoView.visibility = android.view.View.INVISIBLE
         localVideoTrack?.setEnabled(false)
         localVideoTrack = null
         surfaceTextureHelper?.dispose()
@@ -508,8 +597,18 @@ class CallActivity : AppCompatActivity() {
         handler.postDelayed({ finish() }, 800)
     }
 
+    // On an incoming call, find the video line from the caller's offer and make it two-way.
+    private fun adoptVideoTransceiver() {
+        if (videoTransceiver != null) return
+        val t = peerConnection.transceivers.firstOrNull { it.mediaType == MediaStreamTrack.MediaType.MEDIA_TYPE_VIDEO } ?: return
+        try { t.setDirection(RtpTransceiver.RtpTransceiverDirection.SEND_RECV) } catch (e: Exception) { }
+        videoTransceiver = t
+        localVideoTrack?.let { t.sender.setTrack(it, false) }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
+        isOpen = false
         signalingActive = false
         stopAllCallSounds()
         if (::audioManager.isInitialized) audioManager.mode = AudioManager.MODE_NORMAL

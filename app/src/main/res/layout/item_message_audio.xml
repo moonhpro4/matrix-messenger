@@ -81,18 +81,38 @@
             </LinearLayout>
 
             <FrameLayout
-                android:layout_width="52dp"
-                android:layout_height="52dp"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
                 android:layout_marginStart="6dp"
                 android:background="@drawable/bg_circle_audio_file">
 
                 <ImageView
+                    android:id="@+id/audioIcon"
                     android:layout_width="26dp"
                     android:layout_height="26dp"
                     android:layout_gravity="center"
                     android:contentDescription="Audio file"
                     android:src="@drawable/ic_headset"
                     app:tint="#FFFFFF" />
+
+                <com.moonlight.matrixmessenger.AudioPulseView
+                    android:id="@+id/audioPulse"
+                    android:layout_width="40dp"
+                    android:layout_height="20dp"
+                    android:layout_gravity="center"
+                    android:layout_marginBottom="6dp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/audioPulseTime"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal|bottom"
+                    android:layout_marginBottom="7dp"
+                    android:textColor="#FFFFFF"
+                    android:textSize="10sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </FrameLayout>
         </LinearLayout>
 

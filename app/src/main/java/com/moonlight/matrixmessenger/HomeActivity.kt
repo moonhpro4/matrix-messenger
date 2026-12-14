@@ -67,6 +67,7 @@ class HomeActivity : AppCompatActivity() {
         currentUsername = intent.getStringExtra("username") ?: SessionManager.getSession(this) ?: "unknown"
 
         findViewById<TextView>(R.id.welcomeText).text = "Welcome, $currentUsername"
+        setUpNotifications()
 
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)
@@ -159,6 +160,43 @@ class HomeActivity : AppCompatActivity() {
             true
         }
         menu.show()
+    }
+
+    // Calls and messages arrive through a background service; Android 13+ also asks
+    // for notification permission, and Android 14+ for showing calls full screen.
+    private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
+        NotificationService.start(this, currentUsername)
+        askFullScreenCalls()
+    }
+
+    private fun setUpNotifications() {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            androidx.core.content.ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            NotificationService.start(this, currentUsername)
+            askFullScreenCalls()
+        }
+    }
+
+    private fun askFullScreenCalls() {
+        if (android.os.Build.VERSION.SDK_INT < 34) return
+        val nm = getSystemService(android.app.NotificationManager::class.java)
+        val prefs = getSharedPreferences("call_sounds", MODE_PRIVATE)
+        if (nm.canUseFullScreenIntent() || prefs.getBoolean("asked_full_screen", false)) return
+        prefs.edit().putBoolean("asked_full_screen", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("Show calls on your screen")
+            .setMessage("So incoming calls can ring full screen like a phone call, allow Matrix Messenger to show full screen notifications.")
+            .setPositiveButton("Allow") { _, _ ->
+                try {
+                    startActivity(Intent(android.provider.Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT)
+                        .setData(android.net.Uri.parse("package:$packageName")))
+                } catch (e: Exception) { }
+            }
+            .setNegativeButton("Not now", null)
+            .show()
     }
 
     private var lastBanCheck = 0L

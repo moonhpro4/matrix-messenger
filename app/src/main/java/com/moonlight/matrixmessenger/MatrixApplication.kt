@@ -7,5 +7,6 @@ class MatrixApplication : Application() {
         super.onCreate()
         ThemeManager.applySavedTheme(this)
         VoicePlayer.loadSettings(this)
+        AppState.install(this)
     }
 }

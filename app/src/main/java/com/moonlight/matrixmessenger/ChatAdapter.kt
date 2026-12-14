@@ -499,6 +499,20 @@ class ChatAdapter(
         }
         play.visibility = if (state == LocalMedia.State.DOWNLOADING) View.INVISIBLE else View.VISIBLE
         play.alpha = if (file != null) 1f else 0.4f
+
+        // While it plays: a moving waveform and the time inside the orange circle.
+        val pulse = v.findViewById<AudioPulseView>(R.id.audioPulse)
+        val pulseTime = v.findViewById<TextView>(R.id.audioPulseTime)
+        val playing = isCurrent && VoicePlayer.isPlaying
+        v.findViewById<View>(R.id.audioIcon).visibility = if (playing) View.GONE else View.VISIBLE
+        pulse.visibility = if (playing) View.VISIBLE else View.GONE
+        pulseTime.visibility = if (playing) View.VISIBLE else View.GONE
+        if (playing) {
+            pulse.start(playKey)
+            pulseTime.text = MessageContent.formatDuration(pos.toLong())
+        } else {
+            pulse.stop()
+        }
         setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
 
         val label = if (outgoing) "You" else otherName()

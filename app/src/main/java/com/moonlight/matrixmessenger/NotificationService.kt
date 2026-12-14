@@ -1,187 +1,182 @@
 package com.moonlight.matrixmessenger
 
-import android.app.*
+import android.app.PendingIntent
+import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 
+// Runs in the background while you're logged in: rings for incoming calls and
+// shows notifications for new messages.
 class NotificationService : Service() {
 
-    private val CHANNEL_ID_GENERAL = "matrix_general"
-    private val CHANNEL_ID_CALLS = "matrix_calls"
-    private val FOREGROUND_NOTIFICATION_ID = 1
+    private lateinit var me: String
+    private val kv = CloudflareKvClient()
+    private val contactService = ContactService(kv)
+    private val messageService = MessageService(kv)
+    private val callService = CallService(kv)
+    private val profiles = ProfileService(kv)
 
-    private lateinit var currentUsername: String
-    private lateinit var kv: CloudflareKvClient
-    private lateinit var contactService: ContactService
-    private lateinit var messageService: MessageService
-    private lateinit var callService: CallService
+    @Volatile private var running = false
+    private var worker: Thread? = null
 
-    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
-    private var running = true
-
-    private val lastMessageCounts = mutableMapOf<String, Int>()
-    private var lastNotifiedCallId: String? = null
+    private var ringingFor: String? = null      // caller + startedAt of the call we're ringing for
+    private var ringingCaller: String? = null
+    private val handledCalls = HashSet<String>()
+    private val avatarCache = HashMap<String, Pair<Long, Bitmap?>>()
 
     override fun onCreate() {
         super.onCreate()
-        kv = CloudflareKvClient()
-        contactService = ContactService(kv)
-        messageService = MessageService(kv)
-        callService = CallService(kv)
-        createNotificationChannels()
+        NotificationChannels.create(this)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        currentUsername = intent?.getStringExtra("username") ?: return START_NOT_STICKY
+        // After Android restarts the service there's no intent: use the saved login.
+        val user = intent?.getStringExtra("username") ?: SessionManager.getSession(this)
+        if (user == null) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        me = user
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID_GENERAL)
+        val open = PendingIntent.getActivity(
+            this, 0, Intent(this, HomeActivity::class.java).putExtra("username", me),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val ongoing = NotificationCompat.Builder(this, NotificationChannels.SERVICE)
             .setContentTitle("Matrix Messenger")
-            .setContentText("Watching for messages and calls")
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
+            .setContentText("Ready for messages and calls")
+            .setSmallIcon(android.R.drawable.stat_notify_chat)
+            .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setContentIntent(open)
             .setOngoing(true)
             .build()
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(FOREGROUND_ID, ongoing, ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING)
+            } else {
+                startForeground(FOREGROUND_ID, ongoing)
+            }
+        } catch (e: Exception) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
-        startForeground(FOREGROUND_NOTIFICATION_ID, notification)
-
-        running = true
-        startPolling()
+        if (!running) {
+            running = true
+            worker = Thread {
+                var tick = 0
+                while (running) {
+                    try { checkCall() } catch (e: Exception) { }
+                    // Messages every other round (about every 6 seconds).
+                    if (tick % 2 == 0) try { checkMessages() } catch (e: Exception) { }
+                    tick++
+                    try { Thread.sleep(3000) } catch (e: InterruptedException) { break }
+                }
+            }.apply { isDaemon = true; start() }
+        }
         return START_STICKY
     }
 
-    private fun startPolling() {
-        val pollRunnable = object : Runnable {
-            override fun run() {
-                if (!running) return
-                Thread {
-                    try {
-                        checkForIncomingCall()
-                        checkForNewMessages()
-                    } catch (e: Exception) {
-                        // A single failed poll cycle shouldn't stop the service -
-                        // just try again on the next tick.
-                    }
-                }.start()
-                handler.postDelayed(this, 5000)
+    private fun avatar(identity: String): Bitmap? {
+        val cached = avatarCache[identity]
+        if (cached != null && System.currentTimeMillis() - cached.first < 10 * 60 * 1000) return cached.second
+        val bmp = try { profiles.get(identity)?.avatar } catch (e: Exception) { cached?.second }
+        avatarCache[identity] = System.currentTimeMillis() to bmp
+        return bmp
+    }
+
+    private fun nameOf(identity: String): String {
+        val p = try { profiles.get(identity) } catch (e: Exception) { null }
+        return p?.name?.takeIf { it.isNotBlank() } ?: Identity.parse(identity)?.username ?: identity
+    }
+
+    private fun checkCall() {
+        val flag = try { callService.checkCallStatus(me) } catch (e: Exception) { null }
+        val id = flag?.let { it.caller + ":" + it.startedAt }
+        val stillRinging = flag != null && flag.status == CallStatus.RINGING && flag.caller != me
+
+        // The call we were ringing for has stopped: answered elsewhere, declined, or missed.
+        if (ringingFor != null && (id != ringingFor || !stillRinging)) {
+            CallNotifications.stopRinging(this)
+            val caller = ringingCaller
+            if (flag?.status == CallStatus.MISSED || flag?.status == CallStatus.ENDED && flag.answeredAt == null) {
+                if (caller != null && !CallActivity.isOpen) CallNotifications.missed(this, me, caller, nameOf(caller))
             }
+            ringingFor = null
+            ringingCaller = null
         }
-        handler.post(pollRunnable)
+
+        if (!stillRinging || id == null || id in handledCalls) return
+        // Ignore calls that are clearly old (the caller's clock may be a little off).
+        if (System.currentTimeMillis() / 1000 - flag!!.startedAt > 180) return
+        if (try { contactService.isBlocked(me, flag.caller) } catch (e: Exception) { false }) return
+        handledCalls.add(id)
+        ringingFor = id
+        ringingCaller = flag.caller
+
+        if (AppState.inForeground && !CallActivity.isOpen) {
+            // App is open: show the ringing screen right away.
+            ContextCompat.getMainExecutor(this).execute {
+                startActivity(Intent(this, CallActivity::class.java)
+                    .putExtra("username", me).putExtra("otherUsername", flag.caller).putExtra("isIncoming", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
+            }
+        } else if (!CallActivity.isOpen) {
+            CallNotifications.ring(this, me, flag.caller, nameOf(flag.caller), avatar(flag.caller))
+        }
     }
 
-    private fun checkForIncomingCall() {
-        val incoming = callService.checkIncomingCall(currentUsername) ?: run {
-            lastNotifiedCallId = null // no active call - reset so the next one always notifies
-            return
-        }
-
-        val callId = incoming.caller + incoming.startedAt
-        if (callId == lastNotifiedCallId) return // already notified for this exact call
-        lastNotifiedCallId = callId
-
-        val callerDisplayName = Identity.parse(incoming.caller)?.username ?: incoming.caller
-
-        val tapIntent = Intent(this, CallActivity::class.java).apply {
-            putExtra("username", currentUsername)
-            putExtra("otherUsername", incoming.caller)
-            putExtra("isIncoming", true)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, tapIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID_CALLS)
-            .setContentTitle("$callerDisplayName is calling…")
-            .setContentText("Tap to answer")
-            .setSmallIcon(android.R.drawable.sym_call_incoming)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setFullScreenIntent(pendingIntent, true)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(callId.hashCode(), notification)
-    }
-
-    private fun checkForNewMessages() {
-        val contacts = contactService.listContacts(currentUsername)
-
+    private fun checkMessages() {
+        val contacts = contactService.listContacts(me)
+        val muted = try { contactService.listMuted(me).toSet() } catch (e: Exception) { emptySet() }
+        val hidden = try { HiddenMessages.load(me); HiddenMessages.all() } catch (e: Exception) { emptySet() }
         for (contact in contacts) {
-            val messages = messageService.getAllMessages(currentUsername, contact)
-            val previousCount = lastMessageCounts[contact] ?: messages.size // first check: baseline, don't notify for history
-            lastMessageCounts[contact] = messages.size
-
-            if (messages.size > previousCount) {
-                val newest = messages.last()
-                if (newest.from == currentUsername) continue // don't notify yourself for your own sent message
-
-                val contactDisplayName = Identity.parse(contact)?.username ?: contact
-                val preview = MessageContent.preview(newest.text)
-
-                notifyNewMessage(contact, contactDisplayName, preview)
+            val all = try { messageService.getAllMessages(me, contact) } catch (e: Exception) { continue }
+            val newest = all.lastOrNull()?.timestamp ?: 0L
+            val notified = ReadState.lastNotified(this, contact)
+            if (notified < 0) {
+                // First time we see this chat: don't notify for old history.
+                ReadState.setNotified(this, contact, newest)
+                continue
             }
-        }
-    }
+            if (newest <= notified) continue
+            ReadState.setNotified(this, contact, newest)
 
-    private fun notifyNewMessage(contactIdentity: String, contactDisplayName: String, preview: String) {
-        val tapIntent = Intent(this, ChatActivity::class.java).apply {
-            putExtra("username", currentUsername)
-            putExtra("otherUsername", contactIdentity)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this, contactIdentity.hashCode(), tapIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+            if (contact in muted) continue
+            if (AppState.openChat == (Identity.parse(contact)?.full() ?: contact) && AppState.inForeground) continue
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID_GENERAL)
-            .setContentTitle(contactDisplayName)
-            .setContentText(preview)
-            .setSmallIcon(android.R.drawable.ic_dialog_email)
-            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .build()
-
-        val manager = getSystemService(NotificationManager::class.java)
-        manager.notify(contactIdentity.hashCode(), notification)
-    }
-
-    private fun createNotificationChannels() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val manager = getSystemService(NotificationManager::class.java)
-
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID_GENERAL, "Messages", NotificationManager.IMPORTANCE_DEFAULT)
-            )
-            manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID_CALLS, "Calls", NotificationManager.IMPORTANCE_HIGH).apply {
-                    enableVibration(true)
-                }
-            )
+            val read = ReadState.lastRead(this, contact)
+            val unread = all.filter {
+                it.from != me && it.timestamp > read && it.id !in hidden && !MessageContent.isDeleted(it.text)
+            }
+            if (unread.isEmpty()) continue
+            MessageNotifications.show(this, me, contact, nameOf(contact), avatar(contact), unread)
         }
     }
 
     override fun onDestroy() {
-        super.onDestroy()
         running = false
+        worker?.interrupt()
+        super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     companion object {
+        private const val FOREGROUND_ID = 1
+
         fun start(context: Context, username: String) {
-            val intent = Intent(context, NotificationService::class.java)
-            intent.putExtra("username", username)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(intent)
-            } else {
-                context.startService(intent)
+            val intent = Intent(context, NotificationService::class.java).putExtra("username", username)
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (e: Exception) {
+                // Android may refuse when the app isn't on screen; it starts next time it is.
             }
         }
 
