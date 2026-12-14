@@ -1,0 +1,11 @@
+Matrix Messenger for desktop
+
+Welcome! This installer puts Matrix Messenger on your computer.
+
+- Chat, send files and make voice and video calls with people on Matrix,
+  on Android, the web and desktop.
+- Your account is the same one you use on the app and the web.
+- Calls use your microphone and camera only when you start or answer a call.
+
+Matrix Messenger is free to use. It is provided as is, without warranty of any kind.
+By installing it you agree to use it lawfully and to respect other people on Matrix.
