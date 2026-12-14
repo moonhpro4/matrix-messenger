@@ -269,6 +269,12 @@ class CallActivity : AppCompatActivity() {
             resources.getIdentifier(resFileName, "raw", packageName)
         }
 
+        // Toy mode or Custom theme: its own ringtone instead of the chosen one.
+        CallSounds.ringtonePlayer(this)?.let { p ->
+            ringtonePlayer = p.apply { isLooping = true; start() }
+            return
+        }
+
         val ringtoneService = RingtoneService(CloudflareKvClient())
         Thread {
             val selectedId = ringtoneService.getSelectedRingtoneId(currentUsername)
@@ -316,7 +322,7 @@ class CallActivity : AppCompatActivity() {
 
     private fun playCallingSound() {
         stopAllCallSounds()
-        callingSoundPlayer = MediaPlayer.create(this, R.raw.calling_sound)?.apply {
+        callingSoundPlayer = CallSounds.callingPlayer(this)?.apply {
             isLooping = true
             start()
         }

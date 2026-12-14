@@ -75,6 +75,11 @@ object AdminService {
         call(context, "POST", "/ban", JSONObject().put("identity", identity).put("banned", on).put("reason", reason))
     }
 
+    // Deletes the account and everything it owns, for good.
+    fun deleteAccount(context: Context, identity: String) {
+        call(context, "POST", "/delete", JSONObject().put("identity", identity))
+    }
+
     private fun call(context: Context?, method: String, path: String, body: JSONObject?): JSONObject {
         val conn = URL(base + path).openConnection() as HttpURLConnection
         try {

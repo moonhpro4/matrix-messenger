@@ -97,21 +97,33 @@ class AccountSettingsActivity : AppCompatActivity() {
     private fun setUpDeleteAccount() {
         val deletePasswordInput = findViewById<EditText>(R.id.deletePasswordInput)
 
-        findViewById<Button>(R.id.deleteAccountButton).setOnClickListener {
+        val deleteButton = findViewById<Button>(R.id.deleteAccountButton)
+        deleteButton.setOnClickListener {
             val password = deletePasswordInput.text.toString()
+            if (password.isEmpty()) {
+                deletePasswordInput.error = "Type your password first"
+                deletePasswordInput.requestFocus()
+                return@setOnClickListener
+            }
 
             androidx.appcompat.app.AlertDialog.Builder(this)
                 .setTitle("Delete account?")
-                .setMessage("This permanently deletes your account, contacts, and messages. This cannot be undone.")
+                .setMessage("This permanently deletes your account, profile, chats and files, for you and the people you talked to. This cannot be undone.")
                 .setPositiveButton("Delete") { _, _ ->
+                    deleteButton.isEnabled = false
+                    deleteButton.text = "Deleting…"
                     scope.launch {
                         val result = withContext(Dispatchers.IO) {
                             authService.deleteAccount(currentUsername, password)
                         }
                         if (result.success) {
+                            Toast.makeText(this@AccountSettingsActivity, "Your account was deleted", Toast.LENGTH_LONG).show()
                             SessionManager.logOut(this@AccountSettingsActivity)
                         } else {
+                            deleteButton.isEnabled = true
+                            deleteButton.text = "Delete Account"
                             statusText.text = result.errorMessage
+                            Toast.makeText(this@AccountSettingsActivity, result.errorMessage, Toast.LENGTH_LONG).show()
                         }
                     }
                 }

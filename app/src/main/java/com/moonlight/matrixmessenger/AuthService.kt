@@ -162,29 +162,29 @@ class AuthService(private val kv: KvStore = CloudflareKvClient()) {
         return AuthResult.ok(newIdentity.full())
     }
 
+    // The server deletes everything: account, profile, chats, files, and its place in others' contacts.
     fun deleteAccount(fullIdentity: String, password: String): AuthResult {
         val identity = Identity.parse(fullIdentity) ?: return AuthResult.fail("Invalid identity.")
-        val key = userKey(identity)
-        val json = kv.get(key) ?: return AuthResult.fail("Account not found.")
-        val record = try {
-            UserRecord.fromJson(json)
+        if (password.isEmpty()) return AuthResult.fail("Type your password to delete your account.")
+        val conn = java.net.URL(CloudflareKvClient.SERVER_BASE + "/account/delete").openConnection() as java.net.HttpURLConnection
+        return try {
+            conn.requestMethod = "POST"
+            conn.doOutput = true
+            conn.connectTimeout = 90_000
+            conn.readTimeout = 90_000
+            conn.setRequestProperty("Content-Type", "application/json")
+            val body = org.json.JSONObject().put("identity", identity.full()).put("password", password).toString()
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
+            if (code in 200..299) AuthResult.ok(null)
+            else AuthResult.fail(try { org.json.JSONObject(text).optString("error") } catch (e: Exception) { "" }
+                .ifBlank { "Couldn't delete the account ($code)." })
         } catch (e: Exception) {
-            return AuthResult.fail("Account not found.")
+            AuthResult.fail("Couldn't reach the server. Check your connection and try again.")
+        } finally {
+            conn.disconnect()
         }
-
-        if (!PasswordHasher.verify(password, record.passwordHash)) {
-            return AuthResult.fail("Incorrect password.")
-        }
-
-        kv.delete(key)
-        if (record.email != null) {
-            kv.delete("emaillookup:" + record.email.lowercase())
-        }
-        kv.delete("contacts:${identity.keyPrefix()}")
-        kv.delete("blocked:${identity.keyPrefix()}")
-        kv.delete("muted:${identity.keyPrefix()}")
-
-        return AuthResult.ok(null)
     }
 
     companion object {

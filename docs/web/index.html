@@ -1682,7 +1682,8 @@ async function openAdmin() {
       <div class="who"><b>${esc(u.name || (parseId(u.identity) || {}).user || u.identity)}${u.official ? '<span class="tag o">OFFICIAL</span>' : ""}${u.verified ? '<span class="tag v">✓ VERIFIED</span>' : ""}${u.banned ? '<span class="tag b">BANNED</span>' : ""}</b><small>${esc(u.identity)}</small></div>
       <div class="acts">${u.official ? "" : `<button data-a="msg" data-i="${i}">Message</button><button data-a="add" data-i="${i}">Add</button>
         <button data-a="verify" data-i="${i}">${u.verified ? "Unverify" : "Verify"}</button>
-        <button data-a="ban" data-i="${i}" class="${u.banned ? "" : "danger"}">${u.banned ? "Unban" : "Ban"}</button>`}</div></div>`).join("")
+        <button data-a="ban" data-i="${i}" class="${u.banned ? "" : "danger"}">${u.banned ? "Unban" : "Ban"}</button>
+        <button data-a="delete" data-i="${i}" class="danger">Delete</button>`}</div></div>`).join("")
       + (users.length < total ? '<button class="adm-more">Show more</button>' : "");
     const more = list.querySelector(".adm-more");
     if (more) more.onclick = () => load(true);
@@ -1710,6 +1711,19 @@ async function openAdmin() {
         await adminCall("POST", "/verify", { identity: u.identity, verified: !u.verified });
         u.verified = !u.verified;
         toast((u.verified ? "Verified " : "Badge removed: ") + u.identity);
+      }
+      if (a === "delete") {
+        const typed = await dialog("Delete " + u.identity + " for good?",
+          `<p>Their account, profile, chats and files are erased, and they disappear from everyone's contacts. This can't be undone.<br><br>Type <b>${esc(u.identity)}</b> to confirm.</p><label class="field"><input autocapitalize="off" autocomplete="off"></label>`,
+          [{ label: "Cancel", value: null }, { label: "Delete", primary: true }]);
+        if (typed === null) return;
+        if (typed.trim().toLowerCase() !== u.identity) return toast("That didn't match, nothing was deleted.");
+        await adminCall("POST", "/delete", { identity: u.identity });
+        users = users.filter((x) => x !== u);
+        total = Math.max(0, total - 1);
+        toast("Deleted " + u.identity);
+        refreshList();
+        return draw();
       }
       if (a === "ban") {
         if (!u.banned) {

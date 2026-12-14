@@ -46,6 +46,11 @@
         style="@style/SettingsRow"
         android:text="Ringtones" />
 
+    <TextView
+        android:id="@+id/callSoundsRow"
+        style="@style/SettingsRow"
+        android:text="Call sounds theme" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
