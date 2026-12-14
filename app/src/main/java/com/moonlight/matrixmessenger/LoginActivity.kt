@@ -200,6 +200,11 @@ class LoginActivity : AppCompatActivity() {
 
     companion object {
         suspend fun finishLogin(activity: AppCompatActivity, identity: String, isNewAccount: Boolean) {
+            val banned = withContext(Dispatchers.IO) { BanCheck.reason(identity) }
+            if (banned != null) {
+                BanCheck.show(activity, banned)
+                return
+            }
             SessionManager.saveSession(activity, identity)
             val note = if (isNewAccount) null else AccountSync.restoreOnLogin(activity, identity)
             val hasProfile = !isNewAccount && try {

@@ -112,6 +112,7 @@ class HomeActivity : AppCompatActivity() {
         pollJob?.cancel()
         pollJob = lifecycleScope.launch {
             while (true) {
+                checkBanned()
                 loadChats()
                 delay(10_000)
             }
@@ -135,6 +136,7 @@ class HomeActivity : AppCompatActivity() {
         menu.menu.add(0, 2, 1, "Backups")
         menu.menu.add(0, 3, 2, "Settings")
         menu.menu.add(0, 4, 3, "Log out")
+        if (AuthService.isOfficialAccount(currentUsername)) menu.menu.add(0, 5, 0, "Admin panel")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
                 1 -> startActivity(Intent(this, WelcomeActivity::class.java).apply {
@@ -142,6 +144,7 @@ class HomeActivity : AppCompatActivity() {
                     putExtra("editOnly", true)
                 })
                 2 -> startActivity(Intent(this, BackupsActivity::class.java).putExtra("username", currentUsername))
+                5 -> startActivity(Intent(this, AdminActivity::class.java).putExtra("username", currentUsername))
                 3 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername))
                 4 -> AlertDialog.Builder(this)
                     .setTitle("Log out?")
@@ -156,6 +159,17 @@ class HomeActivity : AppCompatActivity() {
             true
         }
         menu.show()
+    }
+
+    private var lastBanCheck = 0L
+
+    // A banned account gets logged out (checked at most once a minute).
+    private suspend fun checkBanned() {
+        if (System.currentTimeMillis() - lastBanCheck < 60_000) return
+        lastBanCheck = System.currentTimeMillis()
+        val reason = withContext(Dispatchers.IO) { BanCheck.reason(currentUsername) } ?: return
+        pollJob?.cancel()
+        BanCheck.show(this, reason) { SessionManager.logOut(this) }
     }
 
     private suspend fun loadChats() {
