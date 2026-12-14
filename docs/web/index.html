@@ -189,6 +189,49 @@
   #callUi .cbtns button.green { background: #2E7D32; }
   #callUi .cbtns button:disabled { opacity: .35; }
   #callUi .cbtns button.red svg { transform: rotate(135deg); }
+  /* ---- Meet ---- */
+  #meetUi { position: fixed; inset: 0; z-index: 44; background: #202124; color: #fff; display: flex; flex-direction: column; }
+  #meetUi .mtop { display: flex; align-items: center; gap: 10px; padding: 10px 14px; }
+  #meetUi .mtop .mtitle { flex: 1; font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #meetUi .mtop button, #meetUi .linkbox button { background: rgba(255,255,255,.12); color: #fff; border: 0; border-radius: 18px; padding: 7px 14px; font-size: 14px; }
+  #meetUi .mbody { flex: 1; display: flex; min-height: 0; }
+  #meetUi .grid { flex: 1; display: grid; gap: 10px; padding: 10px; align-content: center; min-width: 0; }
+  #meetUi .tile { position: relative; background: #3c4043; border-radius: 12px; overflow: hidden; aspect-ratio: 16/10; display: grid; place-items: center; border: 3px solid transparent; transition: border-color .15s; }
+  #meetUi .tile.speaking { border-color: #8ab4f8; }
+  #meetUi .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
+  #meetUi .tile video.contain { object-fit: contain; }
+  #meetUi .tile.me video:not(.contain) { transform: scaleX(-1); }
+  #meetUi .tile .ava { width: 84px; height: 84px; border-radius: 50%; background: #8e24aa; display: grid; place-items: center; font-size: 36px; font-weight: 500; z-index: 1; }
+  #meetUi .tile .nm { position: absolute; left: 10px; bottom: 8px; z-index: 2; font-size: 13px; background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 6px; display: flex; gap: 6px; align-items: center; }
+  #meetUi .tile .nm svg { width: 14px; height: 14px; fill: #f28b82; }
+  #meetUi .mbar { display: flex; justify-content: center; gap: 12px; padding: 12px; flex-wrap: wrap; }
+  #meetUi .mbar button { width: 52px; height: 52px; border-radius: 50%; border: 0; background: #3c4043; color: #fff; display: grid; place-items: center; position: relative; }
+  #meetUi .mbar button svg { width: 24px; height: 24px; fill: currentColor; }
+  #meetUi .mbar button.off { background: #ea4335; }
+  #meetUi .mbar button.on { background: #8ab4f8; color: #202124; }
+  #meetUi .mbar button.leave { background: #ea4335; width: 64px; border-radius: 26px; }
+  #meetUi .mbar button:disabled { opacity: .35; }
+  #meetUi .mbar button .badge { position: absolute; top: 2px; right: 2px; background: #8ab4f8; color: #202124; border-radius: 9px; font-size: 11px; min-width: 18px; height: 18px; display: grid; place-items: center; }
+  #meetUi .side { width: 320px; background: #fff; color: #202124; margin: 10px 10px 10px 0; border-radius: 12px; display: flex; flex-direction: column; }
+  #meetUi .side h4 { margin: 0; padding: 14px 16px 8px; font-weight: 500; display: flex; justify-content: space-between; }
+  #meetUi .side h4 button { background: none; border: 0; font-size: 18px; color: #5f6368; }
+  #meetUi .side .lines { flex: 1; overflow-y: auto; padding: 0 16px; font-size: 14px; }
+  #meetUi .side .lines p { margin: 10px 0; word-wrap: break-word; }
+  #meetUi .side .lines b { font-weight: 500; }
+  #meetUi .side .lines small { color: #5f6368; margin-left: 6px; }
+  #meetUi .side form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid #eee; }
+  #meetUi .side form input { flex: 1; border: 0; background: #f1f3f4; border-radius: 18px; padding: 9px 14px; outline: none; color: #202124; }
+  #meetUi .side label.sw { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; font-size: 14px; }
+  #meetUi .pre { flex: 1; display: flex; align-items: center; justify-content: center; gap: 40px; padding: 20px; flex-wrap: wrap; }
+  #meetUi .pre .tile { width: min(560px, 90vw); }
+  #meetUi .pre .join { display: flex; flex-direction: column; gap: 12px; min-width: 260px; align-items: center; text-align: center; }
+  #meetUi .pre .join h2 { font-weight: 400; margin: 0; }
+  #meetUi .pre .join input { width: 100%; border: 1px solid #5f6368; background: transparent; color: #fff; border-radius: 6px; padding: 11px 12px; outline: none; }
+  #meetUi .pre .join .bigbtn { background: #8ab4f8; color: #202124; border: 0; border-radius: 24px; padding: 12px 30px; font-weight: 500; font-size: 15px; }
+  #meetUi .linkbox { background: #fff; color: #202124; border-radius: 10px; padding: 14px; max-width: 340px; font-size: 14px; }
+  #meetUi .linkbox code { display: block; background: #f1f3f4; padding: 8px; border-radius: 6px; margin: 8px 0; word-break: break-all; }
+  #meetUi .linkbox button { background: #1a73e8; }
+  @media (max-width: 760px) { #meetUi .side { position: absolute; inset: 60px 8px 90px 8px; width: auto; margin: 0; z-index: 5; } }
   .gone { font-size: 13px; color: var(--dim); font-style: italic; }
   .progress { height: 3px; background: rgba(0,0,0,.1); border-radius: 2px; margin-top: 6px; overflow: hidden; }
   .progress b { display: block; height: 100%; background: var(--send); width: 0; }
@@ -241,6 +284,10 @@
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M19.005 3.175H4.674C3.642 3.175 3 3.789 3 4.821V21.02l3.544-3.514h12.461c1.033 0 2.064-1.06 2.064-2.093V4.821c-.001-1.032-1.032-1.646-2.064-1.646zm-4.989 9.869H7.041V11.1h6.975v1.944zm3-4H7.041V7.1h9.975v1.944z"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></symbol>
   <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></symbol>
+  <symbol id="i-screen" viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zm-7-3.53v-2.19c-2.78 0-4.61.85-6 2.72.56-2.67 2.11-5.33 6-5.87V7l4 3.73-4 3.74z"/></symbol>
+  <symbol id="i-people" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol>
+  <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></symbol>
+  <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4l1.4 1.4L7.8 11H20v2H7.8l5.6 5.6L12 20l-8-8 8-8z"/></symbol>
   <symbol id="i-user" viewBox="0 0 212 212"><path fill="#DFE5E7" d="M106 0C47.5 0 0 47.5 0 106s47.5 106 106 106 106-47.5 106-106S164.5 0 106 0z"/><path fill="#FFF" d="M173.6 164.9c-10.4-12.9-24.1-22.4-39.8-27.2 12.8-8.3 21.3-22.7 21.3-39.1 0-25.7-20.8-46.5-46.5-46.5S62.1 72.9 62.1 98.6c0 16.4 8.5 30.8 21.3 39.1-15.7 4.8-29.4 14.3-39.8 27.2 15.6 18.6 39 30.4 65 30.4s49.4-11.8 65-30.4z"/></symbol>
 </svg>
@@ -821,7 +868,11 @@ function callsComingSoon() {
   announceCalls(true);
 }
 function linkify(s) {
-  return esc(s).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
+  return esc(s).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, (u) => {
+    const meetId = (u.match(/#meet=([a-z]{3}-[a-z]{4}-[a-z]{3})/) || [])[1];
+    return meetId ? `<a href="${u}" data-meet="${meetId}" onclick="event.preventDefault();openMeet('${meetId}')">${u}</a>`
+      : `<a href="${u}" target="_blank" rel="noopener noreferrer">${u}</a>`;
+  });
 }
 const timeOf = (ts) => new Date(ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 function dayLabel(ts) {
@@ -2150,6 +2201,7 @@ $("peerMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const isBlocked = blocked.includes(peer);
   popupMenu(e.currentTarget, [
+    ["📹 Meet with " + displayName(peer), () => newMeetingDialog(peer)],
     ["Copy username", () => navigator.clipboard.writeText(peer).then(() => toast("Copied"))],
     [isBlocked ? "Unblock" : "Block", () => toggleBlock(!isBlocked)],
     ["Close chat", closeChat],
@@ -2170,6 +2222,7 @@ $("meMenuBtn").onclick = (e) => {
   popupMenu(e.currentTarget, [
     ...(isOfficial(me) ? [["Admin panel", openAdmin]] : []),
     ["Edit profile", editProfile],
+    ["📹 New meeting", () => newMeetingDialog(null)],
     ["Call sounds theme", chooseCallSounds],
     ["How calls work", () => announceCalls(true)],
     ["Get the Android or desktop app", () => window.open("https://github.com/moonhpro4/matrix-messenger/releases", "_blank", "noopener")],
@@ -2317,14 +2370,407 @@ function logout() {
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && peer && !document.querySelector(".overlay, #player")) closeChat(); });
 
+// ---------- Matrix Meet: group meetings by link ----------
+const WEB_URL = "https://moonhpro4.github.io/matrix-messenger/web/";
+const meetLink = (id) => WEB_URL + "#meet=" + id;
+let meet = null;
+
+async function createMeeting(title) {
+  const r = await fetch(API + "/meet/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ title: title || (me ? displayName(me) + "'s meeting" : "Matrix meeting"), identity: me || "" }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Couldn't make a meeting.");
+  localStorage.setItem("mm.meetHost." + j.id, j.hostKey);
+  return j;
+}
+async function newMeetingDialog(sendTo) {
+  let m;
+  try { m = await createMeeting(); } catch (e) { return toast(e.message); }
+  const link = meetLink(m.id);
+  if (sendTo) {
+    try { await sendMessage(me, sendTo, "📹 Join my Matrix meeting: " + link); await refreshChat(true); } catch (e) { /* still show the link */ }
+  }
+  const v = await dialog("Your meeting is ready", `<p>Send this link to the people you want to meet with:</p><p><code style="word-break:break-all">${esc(link)}</code></p>`,
+    [{ label: "Copy link", value: "copy" }, { label: "Send in Matrix", value: "send" }, { label: "Join now", value: "join", primary: true }]);
+  if (v === "copy") { navigator.clipboard.writeText(link).then(() => toast("Link copied")); }
+  if (v === "send") pickAndSendLink(link);
+  if (v === "join") openMeet(m.id);
+}
+async function pickAndSendLink(link) {
+  let list = [];
+  try { list = await listContacts(me); } catch (e) { /* none */ }
+  if (!list.length) return toast("No contacts yet. Copy the link instead.");
+  const who = await dialog("Send the meeting link to…", list.map((c) => `<button class="pick" data-value="${esc(c)}">${esc(displayName(c))} <small style="color:var(--dim)">${esc(c)}</small></button>`).join(""), [{ label: "Cancel", value: null }]);
+  if (!who) return;
+  try { await sendMessage(me, who, "📹 Join my Matrix meeting: " + link); toast("Sent to " + displayName(who)); } catch (e) { toast("Couldn't send it."); }
+}
+
+function openMeet(id) {
+  if (call) return toast("Finish your call first.");
+  if (meet) return;
+  history.replaceState(null, "", location.pathname + "#meet=" + id);
+  meet = { id, hostKey: localStorage.getItem("mm.meetHost." + id) || new URLSearchParams(location.hash.slice(1)).get("key"), peers: new Map(), mic: true, cam: true, screen: null, unread: 0, panel: null, settings: { screenShare: "everyone", chat: true }, timers: [] };
+  if (meet.hostKey) localStorage.setItem("mm.meetHost." + id, meet.hostKey);
+  const ui = document.createElement("div");
+  ui.id = "meetUi";
+  ui.innerHTML = `<div class="mtop"><span class="mtitle">Matrix Meet</span></div>
+    <div class="pre"><div class="tile me"><video autoplay playsinline muted></video><div class="ava">?</div></div>
+      <div class="join"><h2 class="mt">Ready to join?</h2><div class="sub" style="opacity:.8">Checking the meeting…</div>
+        <input class="nm" placeholder="Your name" maxlength="40">
+        <div class="mbar" style="padding:0"><button class="pmic" title="Microphone"><svg><use href="#i-mic"/></svg></button><button class="pcam" title="Camera"><svg><use href="#i-video"/></svg></button></div>
+        <button class="bigbtn" disabled>Join now</button>
+        <button class="back" style="background:none;border:0;color:#8ab4f8">${me ? "Back to chats" : "Cancel"}</button></div></div>`;
+  document.body.appendChild(ui);
+  const nameInput = ui.querySelector(".nm");
+  // The Android app passes who you are in the link: #meet=…&name=…&as=…
+  const hp = new URLSearchParams(location.hash.slice(1));
+  meet.as = (hp.get("as") || "").toLowerCase() || null;
+  nameInput.value = hp.get("name") || (me ? displayName(me) : (localStorage.getItem("mm.meetName") || ""));
+  ui.querySelector(".back").onclick = () => leaveMeet(false);
+  fetch(API + "/meet/" + encodeURIComponent(id)).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
+    if (!meet) return;
+    if (!ok) { ui.querySelector(".sub").textContent = j.error || "This meeting link isn't valid."; return; }
+    ui.querySelector(".mtitle").textContent = j.title;
+    ui.querySelector(".mt").textContent = j.title;
+    ui.querySelector(".sub").textContent = j.people ? `${j.people} ${j.people === 1 ? "person is" : "people are"} in the meeting` : "No one else is here yet";
+    ui.querySelector(".bigbtn").disabled = false;
+  }).catch(() => { if (meet) ui.querySelector(".sub").textContent = "Couldn't reach the server. Try again in a moment."; });
+  // Preview camera and mic.
+  meetMedia().then(() => {
+    if (!meet) return;
+    const v = ui.querySelector(".pre video");
+    v.srcObject = meet.local;
+    refreshPreview();
+  });
+  const refreshPreview = () => {
+    ui.querySelector(".pmic").className = "pmic" + (meet.mic ? "" : " off");
+    ui.querySelector(".pmic").innerHTML = `<svg><use href="#${meet.mic ? "i-mic" : "i-mic-off"}"/></svg>`;
+    ui.querySelector(".pcam").className = "pcam" + (meet.cam && meet.camTrack ? "" : " off");
+    ui.querySelector(".pcam").innerHTML = `<svg><use href="#${meet.cam && meet.camTrack ? "i-video" : "i-cam-off"}"/></svg>`;
+    ui.querySelector(".pre video").classList.toggle("hidden", !(meet.cam && meet.camTrack));
+    ui.querySelector(".pre .ava").textContent = (nameInput.value.trim() || "?")[0].toUpperCase();
+  };
+  nameInput.oninput = refreshPreview;
+  ui.querySelector(".pmic").onclick = () => { meet.mic = !meet.mic; meet.local.getAudioTracks().forEach((t) => t.enabled = meet.mic); refreshPreview(); };
+  ui.querySelector(".pcam").onclick = async () => { await setMeetCam(!(meet.cam && meet.camTrack)); refreshPreview(); };
+  ui.querySelector(".bigbtn").onclick = () => {
+    const name = nameInput.value.trim();
+    if (!name) { nameInput.focus(); return toast("Type your name first."); }
+    localStorage.setItem("mm.meetName", name);
+    joinMeet(name);
+  };
+}
+
+async function meetMedia() {
+  meet.local = new MediaStream();
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    s.getTracks().forEach((t) => meet.local.addTrack(t));
+    meet.camTrack = s.getVideoTracks()[0] || null;
+  } catch (e) {
+    try {
+      const a = await navigator.mediaDevices.getUserMedia({ audio: true });
+      a.getTracks().forEach((t) => meet.local.addTrack(t));
+      meet.cam = false;
+      toast("No camera found, joining with your microphone.");
+    } catch (x) {
+      meet.mic = false; meet.cam = false;
+      toast("Allow your microphone and camera in the browser to talk in the meeting.");
+    }
+  }
+}
+async function setMeetCam(on) {
+  const m = meet;
+  if (!m) return;
+  if (on && !m.camTrack) {
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      m.camTrack = s.getVideoTracks()[0];
+      m.local.addTrack(m.camTrack);
+    } catch (e) { return toast("Allow the camera in your browser to turn it on."); }
+  }
+  m.cam = on;
+  if (m.camTrack) m.camTrack.enabled = on;
+  if (!on && m.camTrack) { m.camTrack.stop(); m.local.removeTrack(m.camTrack); m.camTrack = null; }
+  if (!m.screen) for (const p of m.peers.values()) meetVideoSender(p)?.replaceTrack(on ? m.camTrack : null).catch(() => {});
+}
+const meetVideoSender = (p) => { const t = p.pc && p.pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === "video"); return t && t.sender; };
+
+function joinMeet(name) {
+  const m = meet;
+  m.name = name;
+  const ui = document.getElementById("meetUi");
+  ui.querySelector(".pre .bigbtn").disabled = true;
+  ui.querySelector(".pre .bigbtn").textContent = "Joining…";
+  const ws = new WebSocket(API.replace(/^http/, "ws") + "/meet/ws");
+  m.ws = ws;
+  ws.onopen = () => ws.send(JSON.stringify({ type: "join", room: m.id, name, identity: me || m.as || "", hostKey: m.hostKey || "", mic: m.mic, cam: !!(m.cam && m.camTrack) }));
+  ws.onmessage = (e) => { let msg; try { msg = JSON.parse(e.data); } catch (x) { return; } if (meet === m) onMeetMessage(msg); };
+  ws.onclose = () => {
+    if (meet !== m) return;
+    if (!m.joined) { ui.querySelector(".pre .bigbtn").disabled = false; ui.querySelector(".pre .bigbtn").textContent = "Join now"; return; }
+    toast("Lost the connection to the meeting.");
+    leaveMeet(true);
+  };
+}
+const meetSend = (msg) => { if (meet && meet.ws && meet.ws.readyState === 1) meet.ws.send(JSON.stringify(msg)); };
+function sendMeetState() { meetSend({ type: "state", mic: meet.mic, cam: !!(meet.cam && meet.camTrack), screen: !!meet.screen }); }
+
+function onMeetMessage(msg) {
+  const m = meet;
+  if (msg.type === "error") { toast(msg.error); return; }
+  if (msg.type === "notice") { toast(msg.text); if (/share/.test(msg.text) && m.screen) stopScreen(); return; }
+  if (msg.type === "welcome") {
+    m.joined = true; m.you = msg.you; m.host = msg.host; m.settings = msg.settings; m.title = msg.title;
+    meetRoom();
+    for (const line of msg.chat || []) addChatLine(line, true);
+    for (const p of msg.peers) { addMeetPeer(p); startPeer(p.id, true); }
+    meetGrid();
+    return;
+  }
+  if (msg.type === "peer-joined") { addMeetPeer(msg.peer); meetGrid(); toast(msg.peer.name + " joined"); return; }
+  if (msg.type === "peer-left") {
+    const p = m.peers.get(msg.id);
+    if (p) { try { p.pc && p.pc.close(); } catch (e) { /* ignore */ } m.peers.delete(msg.id); toast(p.name + " left"); meetGrid(); }
+    return;
+  }
+  if (msg.type === "peer-state") {
+    if (msg.peer.id === m.you) return;
+    const p = m.peers.get(msg.peer.id);
+    if (p) { Object.assign(p, msg.peer); updateTile(p); }
+    return;
+  }
+  if (msg.type === "settings") { m.settings = msg.settings; meetBar(); if (m.panel) showPanel(m.panel); return; }
+  if (msg.type === "chat") { addChatLine(msg, false); return; }
+  if (msg.type === "signal") onSignal(msg.from, msg.data);
+}
+
+function addMeetPeer(info) {
+  const p = Object.assign({ stream: new MediaStream(), pendingIce: [] }, info);
+  meet.peers.set(info.id, p);
+  return p;
+}
+function startPeer(id, initiator) {
+  const m = meet, p = m.peers.get(id) || addMeetPeer({ id, name: "Guest" });
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  p.pc = pc;
+  pc.onicecandidate = (e) => { if (e.candidate) meetSend({ type: "signal", to: id, data: { candidate: e.candidate.toJSON() } }); };
+  pc.ontrack = (e) => { if (!p.stream.getTracks().includes(e.track)) p.stream.addTrack(e.track); updateTile(p); watchMeetVoice(p); };
+  pc.onconnectionstatechange = () => { if (pc.connectionState === "failed") toast("Couldn't connect to " + p.name + ". Their network may be blocking it."); };
+  if (initiator) {
+    const audio = m.local.getAudioTracks()[0];
+    if (audio) pc.addTransceiver(audio, { direction: "sendrecv", streams: [m.local] }); else pc.addTransceiver("audio", { direction: "sendrecv" });
+    const vid = m.screen || (m.cam ? m.camTrack : null);
+    pc.addTransceiver(vid || "video", { direction: "sendrecv", streams: [m.local] });
+    pc.createOffer().then((o) => pc.setLocalDescription(o)).then(() => meetSend({ type: "signal", to: id, data: { sdp: pc.localDescription.toJSON() } })).catch(() => {});
+  }
+  return p;
+}
+async function onSignal(from, data) {
+  const m = meet;
+  let p = m.peers.get(from);
+  if (!p || !p.pc) p = startPeer(from, false);
+  const pc = p.pc;
+  try {
+    if (data.sdp) {
+      await pc.setRemoteDescription(data.sdp);
+      if (data.sdp.type === "offer") {
+        for (const t of pc.getTransceivers()) {
+          const kind = t.receiver.track && t.receiver.track.kind;
+          t.direction = "sendrecv";
+          const mine = kind === "audio" ? m.local.getAudioTracks()[0] : (m.screen || (m.cam ? m.camTrack : null));
+          if (mine) { await t.sender.replaceTrack(mine); try { t.sender.setStreams(m.local); } catch (x) { /* older browsers */ } }
+        }
+        const a = await pc.createAnswer();
+        await pc.setLocalDescription(a);
+        meetSend({ type: "signal", to: from, data: { sdp: pc.localDescription.toJSON() } });
+      }
+      for (const c of p.pendingIce.splice(0)) pc.addIceCandidate(c).catch(() => {});
+    } else if (data.candidate) {
+      if (pc.remoteDescription) pc.addIceCandidate(data.candidate).catch(() => {}); else p.pendingIce.push(data.candidate);
+    }
+  } catch (e) { /* a bad message from one person shouldn't break the meeting */ }
+}
+
+// Room layout: grid of people, buttons, and the side panel.
+function meetRoom() {
+  const ui = document.getElementById("meetUi");
+  ui.innerHTML = `<div class="mtop"><span class="mtitle"></span><button class="lnk">🔗 Invite</button></div>
+    <div class="mbody"><div class="grid"></div></div><div class="mbar"></div>`;
+  ui.querySelector(".mtitle").textContent = meet.title || "Matrix Meet";
+  ui.querySelector(".lnk").onclick = shareMeetLink;
+  meetBar();
+}
+function meetBar() {
+  const m = meet, bar = document.querySelector("#meetUi .mbar");
+  if (!bar) return;
+  const canScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && (m.settings.screenShare === "everyone" || m.host);
+  const chatOn = m.settings.chat || m.host;
+  bar.innerHTML = `<button data-a="mic" class="${m.mic ? "" : "off"}" title="Microphone"><svg><use href="#${m.mic ? "i-mic" : "i-mic-off"}"/></svg></button>
+    <button data-a="cam" class="${m.cam && m.camTrack ? "" : "off"}" title="Camera"><svg><use href="#${m.cam && m.camTrack ? "i-video" : "i-cam-off"}"/></svg></button>
+    <button data-a="screen" class="${m.screen ? "on" : ""}" title="${canScreen ? "Share your screen" : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? "The host only lets themselves share" : "This device can't share its screen")}" ${canScreen || m.screen ? "" : "disabled"}><svg><use href="#i-screen"/></svg></button>
+    <button data-a="chat" class="${m.panel === "chat" ? "on" : ""}" title="${chatOn ? "Chat" : "The host turned chat off"}" ${chatOn ? "" : "disabled"}><svg><use href="#i-chat"/></svg>${m.unread ? `<span class="badge">${m.unread}</span>` : ""}</button>
+    <button data-a="people" class="${m.panel === "people" ? "on" : ""}" title="People${m.host ? " and host settings" : ""}"><svg><use href="#i-people"/></svg></button>
+    <button data-a="leave" class="leave" title="Leave the meeting"><svg style="transform:rotate(135deg)"><use href="#i-call"/></svg></button>`;
+  bar.querySelectorAll("button").forEach((b) => b.onclick = () => meetAction(b.dataset.a));
+}
+async function meetAction(a) {
+  const m = meet;
+  if (a === "mic") { m.mic = !m.mic; m.local.getAudioTracks().forEach((t) => t.enabled = m.mic); }
+  if (a === "cam") await setMeetCam(!(m.cam && m.camTrack));
+  if (a === "screen") { if (m.screen) stopScreen(); else await startScreen(); }
+  if (a === "chat" || a === "people") { m.panel = m.panel === a ? null : a; if (a === "chat") m.unread = 0; showPanel(m.panel); }
+  if (a === "leave") return leaveMeet(true);
+  sendMeetState();
+  meetBar();
+  meetGrid();
+}
+async function startScreen() {
+  const m = meet;
+  try {
+    const s = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+    m.screen = s.getVideoTracks()[0];
+    m.screen.onended = () => { stopScreen(); sendMeetState(); meetBar(); meetGrid(); };
+    for (const p of m.peers.values()) meetVideoSender(p)?.replaceTrack(m.screen).catch(() => {});
+  } catch (e) { /* they cancelled */ }
+}
+function stopScreen() {
+  const m = meet;
+  if (!m || !m.screen) return;
+  m.screen.onended = null;
+  m.screen.stop();
+  m.screen = null;
+  for (const p of m.peers.values()) meetVideoSender(p)?.replaceTrack(m.cam ? m.camTrack : null).catch(() => {});
+}
+function shareMeetLink() {
+  const link = meetLink(meet.id);
+  if (navigator.share) navigator.share({ title: "Join my Matrix meeting", text: "Join my Matrix meeting", url: link }).catch(() => {});
+  else navigator.clipboard.writeText(link).then(() => toast("Meeting link copied: send it on WhatsApp, Matrix or anywhere")).catch(() => dialog("Meeting link", `<p><code style="word-break:break-all">${esc(link)}</code></p>`, [{ label: "OK", primary: true }]));
+  if (me) setTimeout(() => pickAndSendLink(link), 300);
+}
+
+function meetGrid() {
+  const m = meet, grid = document.querySelector("#meetUi .grid");
+  if (!grid) return;
+  const everyone = [{ id: "me", self: true }, ...m.peers.values()];
+  const n = everyone.length, cols = n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  grid.style.gridTemplateColumns = `repeat(${cols}, 1fr)`;
+  const keep = new Set(everyone.map((p) => "t-" + p.id));
+  grid.querySelectorAll(".tile").forEach((t) => { if (!keep.has(t.id)) t.remove(); });
+  for (const p of everyone) {
+    let t = document.getElementById("t-" + p.id);
+    if (!t) {
+      t = document.createElement("div");
+      t.className = "tile" + (p.self ? " me" : "");
+      t.id = "t-" + p.id;
+      t.innerHTML = `<video autoplay playsinline ${p.self ? "muted" : ""}></video><div class="ava"></div><div class="nm"></div>`;
+      grid.appendChild(t);
+    }
+    if (p.self) updateSelfTile(t); else updateTile(p);
+  }
+}
+function updateSelfTile(t) {
+  const m = meet, v = t.querySelector("video");
+  const showing = m.screen || (m.cam ? m.camTrack : null);
+  if (showing) { const s = new MediaStream([showing]); if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== showing) v.srcObject = s; }
+  v.classList.toggle("hidden", !showing);
+  v.classList.toggle("contain", !!m.screen);
+  t.querySelector(".ava").classList.toggle("hidden", !!showing);
+  t.querySelector(".ava").textContent = (m.name || "?")[0].toUpperCase();
+  t.querySelector(".nm").innerHTML = (m.mic ? "" : '<svg><use href="#i-mic-off"/></svg>') + esc(m.name + " (you)" + (m.screen ? " · presenting" : ""));
+}
+function updateTile(p) {
+  const t = document.getElementById("t-" + p.id);
+  if (!t) return meetGrid();
+  const v = t.querySelector("video");
+  if (v.srcObject !== p.stream) { v.srcObject = p.stream; v.play().catch(() => {}); }
+  const video = p.cam || p.screen;
+  v.classList.toggle("hidden", !video);
+  v.classList.toggle("contain", !!p.screen);
+  v.style.opacity = video ? 1 : 0;
+  t.querySelector(".ava").classList.toggle("hidden", !!video);
+  t.querySelector(".ava").textContent = (p.name || "?")[0].toUpperCase();
+  t.querySelector(".nm").innerHTML = (p.mic ? "" : '<svg><use href="#i-mic-off"/></svg>') + esc((p.name || "Guest") + (p.host ? " (host)" : "") + (p.screen ? " · presenting" : ""));
+}
+// A blue border around whoever is talking.
+function watchMeetVoice(p) {
+  if (p.voiceWatch || !p.stream.getAudioTracks().length) return;
+  try {
+    meet.audioCtx = meet.audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    const a = meet.audioCtx.createAnalyser();
+    a.fftSize = 512;
+    meet.audioCtx.createMediaStreamSource(new MediaStream(p.stream.getAudioTracks())).connect(a);
+    const buf = new Uint8Array(a.fftSize);
+    p.voiceWatch = setInterval(() => {
+      if (!meet || !meet.peers.has(p.id)) return clearInterval(p.voiceWatch);
+      a.getByteTimeDomainData(buf);
+      let sum = 0; for (const v of buf) { const d = (v - 128) / 128; sum += d * d; }
+      document.getElementById("t-" + p.id)?.classList.toggle("speaking", Math.sqrt(sum / buf.length) > 0.04);
+    }, 150);
+  } catch (e) { /* no audio analysis here */ }
+}
+
+function showPanel(which) {
+  const m = meet, body = document.querySelector("#meetUi .mbody");
+  body.querySelector(".side")?.remove();
+  if (!which) return meetBar();
+  const side = document.createElement("div");
+  side.className = "side";
+  if (which === "chat") {
+    side.innerHTML = `<h4>In-meeting chat <button>✕</button></h4><div class="lines"></div><form><input placeholder="Send a message to everyone" maxlength="2000"><button class="icon-btn" style="color:#1a73e8"><svg><use href="#i-send"/></svg></button></form>`;
+    const lines = side.querySelector(".lines");
+    for (const l of m.chatLines || []) lines.insertAdjacentHTML("beforeend", chatLineHtml(l));
+    side.querySelector("form").onsubmit = (e) => { e.preventDefault(); const i = side.querySelector("input"); if (i.value.trim()) meetSend({ type: "chat", text: i.value.trim() }); i.value = ""; };
+    setTimeout(() => { lines.scrollTop = lines.scrollHeight; side.querySelector("input").focus(); }, 0);
+  } else {
+    const ppl = [`<p><b>${esc(m.name)}</b> <small>you${m.host ? " · host" : ""}</small></p>`, ...[...m.peers.values()].map((p) => `<p><b>${esc(p.name)}</b> <small>${p.host ? "host" : (p.identity ? esc(p.identity) : "guest")}</small></p>`)].join("");
+    side.innerHTML = `<h4>People (${m.peers.size + 1}) <button>✕</button></h4>
+      ${m.host ? `<label class="sw">Everyone can share their screen <input type="checkbox" class="s1" ${m.settings.screenShare === "everyone" ? "checked" : ""}></label>
+      <label class="sw">Chat for everyone <input type="checkbox" class="s2" ${m.settings.chat ? "checked" : ""}></label><hr style="border:0;border-top:1px solid #eee;margin:4px 0">` : ""}
+      <div class="lines">${ppl}</div>`;
+    if (m.host) {
+      side.querySelector(".s1").onchange = (e) => meetSend({ type: "settings", screenShare: e.target.checked ? "everyone" : "host" });
+      side.querySelector(".s2").onchange = (e) => meetSend({ type: "settings", chat: e.target.checked });
+    }
+  }
+  side.querySelector("h4 button").onclick = () => { m.panel = null; showPanel(null); };
+  body.appendChild(side);
+  meetBar();
+}
+const chatLineHtml = (l) => `<p><b>${esc(l.name)}</b><small>${new Date(l.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small><br>${linkify(l.text)}</p>`;
+function addChatLine(l, old) {
+  const m = meet;
+  (m.chatLines = m.chatLines || []).push(l);
+  const lines = document.querySelector("#meetUi .side .lines");
+  if (m.panel === "chat" && lines) { lines.insertAdjacentHTML("beforeend", chatLineHtml(l)); lines.scrollTop = lines.scrollHeight; return; }
+  if (!old && l.from !== m.you) { m.unread++; meetBar(); toast(l.name + ": " + l.text.slice(0, 80)); }
+}
+
+function leaveMeet(sayBye) {
+  const m = meet;
+  if (!m) return;
+  meet = null;
+  try { m.ws && m.ws.close(); } catch (e) { /* ignore */ }
+  for (const p of m.peers.values()) { try { p.pc && p.pc.close(); } catch (e) { /* ignore */ } clearInterval(p.voiceWatch); }
+  if (m.local) m.local.getTracks().forEach((t) => t.stop());
+  if (m.screen) m.screen.stop();
+  if (m.audioCtx) m.audioCtx.close().catch(() => {});
+  document.getElementById("meetUi")?.remove();
+  history.replaceState(null, "", location.pathname);
+  if (sayBye && m.joined) playSound("hang_up", false);
+  if (window.MatrixAndroid && window.MatrixAndroid.leftMeeting) { window.MatrixAndroid.leftMeeting(); return; }
+  if (!me) showAuth("loginCard");
+}
+window.addEventListener("hashchange", () => { const id = (location.hash.match(/meet=([a-z-]+)/) || [])[1]; if (id && !meet) openMeet(id); });
+
 // ---------- boot ----------
 fetch(API + "/rryyt").catch(() => {});   // wake the server early
 if (!window.crypto || !crypto.subtle) {
   document.body.innerHTML = '<p style="padding:40px;text-align:center">Please open Matrix Messenger Web over https.</p>';
-} else if (me && parseId(me)) {
-  startApp();
 } else {
-  showAuth("loginCard");
+  if (me && parseId(me)) startApp(); else showAuth("loginCard");
+  // Opened from a meeting link: straight to the meeting (no login needed).
+  const meetId = (location.hash.match(/meet=([a-z]{3}-[a-z]{4}-[a-z]{3})/) || [])[1];
+  if (meetId) openMeet(meetId);
 }
 </script>
 </body>

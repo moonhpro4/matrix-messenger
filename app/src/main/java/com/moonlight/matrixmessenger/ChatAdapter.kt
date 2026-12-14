@@ -234,6 +234,26 @@ class ChatAdapter(
                     setTextColor(ContextCompat.getColor(context, if (deleted) R.color.wa_text_secondary else R.color.wa_text))
                 }
                 bindReplyQuote(v, m)
+                // A meeting link: tap to join right here in the app.
+                val meetId = if (deleted) null else Meet.idIn(c.text)
+                val tv = v.findViewById<TextView>(R.id.messageText)
+                if (meetId != null) {
+                    // Not the browser: the meeting opens in the app.
+                    tv.autoLinkMask = 0
+                    tv.movementMethod = null
+                    tv.text = c.text
+                    v.setOnClickListener { Meet.join(context, meetId) }
+                    tv.setOnClickListener { Meet.join(context, meetId) }
+                    tv.setOnLongClickListener { showMenu(item, null); true }
+                } else {
+                    tv.setOnClickListener(null)
+                    tv.setOnLongClickListener(null)
+                    if (tv.autoLinkMask == 0) {
+                        tv.autoLinkMask = android.text.util.Linkify.WEB_URLS
+                        tv.movementMethod = android.text.method.LinkMovementMethod.getInstance()
+                        tv.text = if (deleted) "🚫 ${c.text}" else c.text
+                    }
+                }
                 v.setOnLongClickListener { showMenu(item, null); true }
             }
             is MessageContent.Voice -> bindVoice(v, m, outgoing, c.fileId, c.durationMs, c.waveform, c.size)

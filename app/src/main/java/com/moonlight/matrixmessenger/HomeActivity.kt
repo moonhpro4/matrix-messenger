@@ -133,6 +133,7 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
+        menu.menu.add(0, 6, 0, "📹 Meet")
         menu.menu.add(0, 1, 0, "Edit profile")
         menu.menu.add(0, 2, 1, "Backups")
         menu.menu.add(0, 3, 2, "Settings")
@@ -146,6 +147,13 @@ class HomeActivity : AppCompatActivity() {
                 })
                 2 -> startActivity(Intent(this, BackupsActivity::class.java).putExtra("username", currentUsername))
                 5 -> startActivity(Intent(this, AdminActivity::class.java).putExtra("username", currentUsername))
+                6 -> AlertDialog.Builder(this)
+                    .setTitle("Matrix Meet")
+                    .setItems(arrayOf("New meeting", "Join a meeting")) { _, which ->
+                        if (which == 0) lifecycleScope.launch { Meet.start(this@HomeActivity, currentUsername) }
+                        else Meet.askToJoin(this)
+                    }
+                    .show()
                 3 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername))
                 4 -> AlertDialog.Builder(this)
                     .setTitle("Log out?")
@@ -383,8 +391,12 @@ class HomeActivity : AppCompatActivity() {
     private fun contactMenu(identity: String) {
         AlertDialog.Builder(this)
             .setTitle(Avatars.displayName(identity))
-            .setItems(arrayOf("Info", "Delete contact")) { _, which ->
-                if (which == 0) showContactInfo(identity) else confirmDeleteContact(identity)
+            .setItems(arrayOf("Info", "📹 Meet", "Delete contact")) { _, which ->
+                when (which) {
+                    0 -> showContactInfo(identity)
+                    1 -> lifecycleScope.launch { Meet.start(this@HomeActivity, currentUsername, sendTo = identity) }
+                    else -> confirmDeleteContact(identity)
+                }
             }
             .show()
     }

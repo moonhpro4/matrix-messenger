@@ -278,6 +278,7 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         item(R.id.attachVideo) { pickFiles.launch(arrayOf("video/*")) }
         item(R.id.attachFile) { pickFiles.launch(arrayOf("*/*")) }
         item(R.id.attachContact) { shareContact() }
+        item(R.id.attachMeet) { lifecycleScope.launch { Meet.start(this@ChatActivity, currentUsername, sendTo = otherUsername) } }
         sheet.setContentView(view)
         sheet.show()
     }

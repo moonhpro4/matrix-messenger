@@ -133,6 +133,10 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         findViewById<TextView>(R.id.callSoundsRow).setOnClickListener { chooseCallSounds() }
+        findViewById<TextView>(R.id.hideBackgroundRow).setOnClickListener {
+            Toast.makeText(this, "Turn this off to hide it. Messages and calls still arrive.", Toast.LENGTH_LONG).show()
+            try { startActivity(NotificationChannels.hideServiceIntent(this)) } catch (e: Exception) { }
+        }
         showCallSoundsLabel()
 
         findViewById<TextView>(R.id.reportMatrixRow).setOnClickListener {

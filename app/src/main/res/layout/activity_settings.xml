@@ -51,6 +51,11 @@
         style="@style/SettingsRow"
         android:text="Call sounds theme" />
 
+    <TextView
+        android:id="@+id/hideBackgroundRow"
+        style="@style/SettingsRow"
+        android:text="Hide the background notification" />
+
     <View
         android:layout_width="match_parent"
         android:layout_height="1dp"
