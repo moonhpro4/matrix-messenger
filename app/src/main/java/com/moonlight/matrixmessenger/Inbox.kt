@@ -61,7 +61,7 @@ object Inbox {
         if (AppState.inForeground && !CallActivity.isOpen) {
             // App is open: show the ringing screen right away.
             ContextCompat.getMainExecutor(ctx).execute {
-                startActivity(Intent(ctx, CallActivity::class.java)
+                ctx.startActivity(Intent(ctx, CallActivity::class.java)
                     .putExtra("username", me).putExtra("otherUsername", flag.caller).putExtra("isIncoming", true)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP))
             }
