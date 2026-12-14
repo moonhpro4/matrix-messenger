@@ -47,6 +47,7 @@ class CallActivity : AppCompatActivity() {
     private val seenRemoteIceCandidates = ConcurrentHashMap.newKeySet<String>()
     private var signalingActive = true
     private var signalingStarted = false
+    @Volatile private var remoteDescriptionSet = false
     private var markedAnswered = false
 
     // caller/callee, in the sense CallService's KV keys use
@@ -122,7 +123,10 @@ class CallActivity : AppCompatActivity() {
         remoteVideoView.init(eglBase.eglBaseContext, null)
         localVideoView.init(eglBase.eglBaseContext, null)
 
-        val rtcConfig = PeerConnection.RTCConfiguration(ICE_SERVERS)
+        val rtcConfig = PeerConnection.RTCConfiguration(ICE_SERVERS).apply {
+            // Browsers only speak Unified Plan, so calls with the web need it too.
+            sdpSemantics = PeerConnection.SdpSemantics.UNIFIED_PLAN
+        }
 
         val newPeerConnection = peerConnectionFactory.createPeerConnection(rtcConfig, object : PeerConnection.Observer {
             override fun onIceCandidate(candidate: IceCandidate?) {
@@ -157,7 +161,11 @@ class CallActivity : AppCompatActivity() {
             override fun onIceGatheringChange(p0: PeerConnection.IceGatheringState?) {}
             override fun onSignalingChange(p0: PeerConnection.SignalingState?) {}
             override fun onIceCandidatesRemoved(p0: Array<out IceCandidate>?) {}
-            override fun onAddTrack(p0: RtpReceiver?, p1: Array<out MediaStream>?) {}
+            override fun onAddTrack(receiver: RtpReceiver?, streams: Array<out MediaStream>?) {
+                // Unified Plan delivers the other side's video here (onAddStream may not fire).
+                val track = receiver?.track()
+                if (track is VideoTrack) runOnUiThread { track.addSink(remoteVideoView) }
+            }
             override fun onRemoveStream(p0: MediaStream?) {}
             override fun onDataChannel(p0: DataChannel?) {}
             override fun onRenegotiationNeeded() {}
@@ -184,7 +192,19 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun startCallerSignaling() {
-        signalingStarted = true
+        if (!signalingStarted) {
+            signalingStarted = true
+            // A new call: clear any answer and candidates left over from an old one, then offer.
+            Thread {
+                try { callService.clearSignaling(currentUsername, otherUsername) } catch (e: Exception) {}
+                runOnUiThread { if (signalingActive) createAndSendOffer() }
+            }.start()
+        } else {
+            createAndSendOffer()
+        }
+    }
+
+    private fun createAndSendOffer() {
         val sdpConstraints = MediaConstraints()
         peerConnection.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(desc: SessionDescription?) {
@@ -206,7 +226,9 @@ class CallActivity : AppCompatActivity() {
             if (answer != null && signalingActive) {
                 val desc = SessionDescription(SessionDescription.Type.ANSWER, answer)
                 runOnUiThread {
-                    peerConnection.setRemoteDescription(SimpleSdpObserver(), desc)
+                    peerConnection.setRemoteDescription(object : SimpleSdpObserver() {
+                        override fun onSetSuccess() { remoteDescriptionSet = true }
+                    }, desc)
                 }
             }
         }.start()
@@ -225,6 +247,7 @@ class CallActivity : AppCompatActivity() {
                 runOnUiThread {
                     peerConnection.setRemoteDescription(object : SimpleSdpObserver() {
                         override fun onSetSuccess() {
+                            remoteDescriptionSet = true
                             val sdpConstraints = MediaConstraints()
                             peerConnection.createAnswer(object : SimpleSdpObserver() {
                                 override fun onCreateSuccess(answerDesc: SessionDescription?) {
@@ -245,6 +268,9 @@ class CallActivity : AppCompatActivity() {
             while (signalingActive) {
                 val candidates = callService.getIceCandidates(currentUsername, otherUsername)
                 candidates.forEach { json ->
+                    // Too early: candidates can only be added after the offer/answer is applied.
+                    // Leave them unseen so the next poll tries again.
+                    if (!remoteDescriptionSet) return@forEach
                     if (seenRemoteIceCandidates.add(json)) {
                         try {
                             val map = SimpleJson.parseObject(json)

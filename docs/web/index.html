@@ -1882,13 +1882,14 @@ async function checkIncoming() {
   if (!me || call) return;
   const f = await getFlag(me).catch(() => null);
   if (!f || f.status !== "RINGING" || f.caller === me) return;
-  if (nowSec() - f.startedAt > 60) return;
+  // startedAt comes from the caller's device clock, so only skip calls that are clearly old.
+  if (nowSec() - f.startedAt > 180) return;
   const id = f.caller + ":" + f.startedAt;
   if (seenCalls.has(id)) return;
   seenCalls.add(id);
   if (blocked.includes(f.caller)) return;
   loadProfile(f.caller).catch(() => {});
-  call = { peer: f.caller, incoming: true, timers: [], seenIce: new Set(), flag: f };
+  call = { peer: f.caller, incoming: true, timers: [], seenIce: new Set(), flag: f, seenAt: Date.now() };
   const c = call;
   callScreen(f.caller, "Incoming call…");
   c.sound = playSound("ringtone", true);
@@ -1904,7 +1905,7 @@ async function checkIncoming() {
   c.timers.push(setInterval(async () => {
     if (call !== c || c.answered) return;
     const now = await getFlag(me).catch(() => null);
-    if (!now || now.startedAt !== f.startedAt || now.status !== "RINGING" || nowSec() - f.startedAt > 60) endCall("Missed call", true);
+    if (!now || now.startedAt !== f.startedAt || now.status !== "RINGING" || Date.now() - c.seenAt > 60000) endCall("Missed call", true);
   }, 2500));
 }
 async function declineCall() {
