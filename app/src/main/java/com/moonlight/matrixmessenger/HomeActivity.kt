@@ -175,7 +175,7 @@ class HomeActivity : AppCompatActivity() {
     // Calls and messages arrive through a background service; Android 13+ also asks
     // for notification permission, and Android 14+ for showing calls full screen.
     private val askNotifications = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) {
-        NotificationService.start(this, currentUsername)
+        startBackgroundDelivery()
         askFullScreenCalls()
     }
 
@@ -185,9 +185,15 @@ class HomeActivity : AppCompatActivity() {
         ) {
             askNotifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
         } else {
-            NotificationService.start(this, currentUsername)
+            startBackgroundDelivery()
             askFullScreenCalls()
         }
+    }
+
+    // Push when this phone has Google's push service; otherwise the background service.
+    private fun startBackgroundDelivery() {
+        if (!Push.working(this)) NotificationService.start(this, currentUsername)
+        Push.setUp(this)
     }
 
     private fun askFullScreenCalls() {

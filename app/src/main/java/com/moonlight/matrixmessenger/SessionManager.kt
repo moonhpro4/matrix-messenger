@@ -23,6 +23,7 @@ object SessionManager {
 
     // Forget the saved login and go back to the start screen.
     fun logOut(activity: android.app.Activity) {
+        Push.unregister(activity)
         NotificationService.stop(activity)
         CallNotifications.stopRinging(activity)
         VoicePlayer.stop()
