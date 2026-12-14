@@ -1040,7 +1040,7 @@ async function startApp() {
   $("meName").title = me;
   loadProfile(me, true).catch(() => {});
   $("chats").innerHTML = '<div class="empty-list">Loading your chats…</div>';
-  announceCalls(false);
+  announceCalls(false).then(announceShared);
   askNotifyOnce();
   await loadHidden();
   await refreshList();
@@ -2472,6 +2472,17 @@ async function sharedJoin(token) {
     showAuth("loginCard");
     dialog("Matrix Shared link", `<p>${esc(e.message)}</p>`, [{ label: "OK", primary: true }]);
   }
+}
+
+// One-time announcement.
+async function announceShared() {
+  if (!me || localStorage.getItem("mm.sharedAnnounced") || me.split("@")[0].includes("+")) return;
+  localStorage.setItem("mm.sharedAnnounced", "1");
+  const v = await dialog("📢 Introducing Matrix Shared",
+    `<p>Make private Matrix accounts for many people (100+): your team, class or family. Each person gets their own link and QR code that logs them straight in.</p>
+     <p>If someone loses their login, they can email you for a new password. Find it in the ⚙ menu → Matrix Shared.</p>`,
+    [{ label: "Later", value: null }, { label: "Try it", value: "go", primary: true }]);
+  if (v === "go") openShared();
 }
 
 // ---- the host's Matrix Shared screen (Settings menu) ----

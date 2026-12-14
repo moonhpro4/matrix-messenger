@@ -62,6 +62,16 @@
             android:name=".MeetActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false" />
+        <activity android:name=".SharedActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
+        <!-- Matrix Shared login links and meeting links can open in the app -->
+        <activity android:name=".LinkActivity" android:exported="true" android:theme="@style/Theme.MatrixMessenger">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="moonhpro4.github.io" android:pathPrefix="/matrix-messenger/web" />
+            </intent-filter>
+        </activity>
         <activity android:name=".AdminActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".VideoPlayerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
