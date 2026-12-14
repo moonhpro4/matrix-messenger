@@ -34,6 +34,10 @@ data class ChatMessage(
 
 class MessageService(private val kv: KvStore) {
 
+    companion object {
+        private val WRITE_LOCK = Any()
+    }
+
     private val authService = AuthService(kv)
 
     private fun normalize(fullIdentity: String): String =
@@ -49,17 +53,18 @@ class MessageService(private val kv: KvStore) {
 
     fun sendMessage(from: String, to: String, text: String): ChatMessage {
         val key = conversationKey(from, to)
-        val existing = getAllMessages(from, to).toMutableList()
-
         val message = ChatMessage(
             id = generateId(),
             from = normalize(from),
             text = text,
             timestamp = Instant.now().epochSecond
         )
-        existing.add(message)
-
-        kv.put(key, encodeMessages(existing))
+        // Several files can finish at once: write one at a time so none is lost.
+        synchronized(WRITE_LOCK) {
+            val existing = getAllMessages(from, to).toMutableList()
+            existing.add(message)
+            kv.put(key, encodeMessages(existing))
+        }
 
         // Auto-add both people as contacts of each other, so a first
         // message pops up on both sides without needing to add first.
@@ -89,18 +94,22 @@ class MessageService(private val kv: KvStore) {
 
     // Changes the text of one of your own messages.
     fun editMessage(me: String, other: String, id: String, newText: String): Boolean {
-        val all = getAllMessages(me, other)
-        val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return false
-        replaceConversation(me, other, all.map { if (it === target) it.copy(text = newText, edited = true) else it })
-        return true
+        return synchronized(WRITE_LOCK) {
+            val all = getAllMessages(me, other)
+            val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return false
+            replaceConversation(me, other, all.map { if (it === target) it.copy(text = newText, edited = true) else it })
+            true
+        }
     }
 
     // Removes the content of one of your own messages for both people.
     fun deleteForEveryone(me: String, other: String, id: String): ChatMessage? {
-        val all = getAllMessages(me, other)
-        val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return null
-        replaceConversation(me, other, all.map { if (it === target) it.copy(text = MessageContent.DELETED_MARKER, edited = false) else it })
-        return target
+        return synchronized(WRITE_LOCK) {
+            val all = getAllMessages(me, other)
+            val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return null
+            replaceConversation(me, other, all.map { if (it === target) it.copy(text = MessageContent.DELETED_MARKER, edited = false) else it })
+            target
+        }
     }
 
     fun getNewMessages(userA: String, userB: String, sinceTimestamp: Long): List<ChatMessage> {

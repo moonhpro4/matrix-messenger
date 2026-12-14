@@ -61,4 +61,7 @@ dependencies {
     implementation("com.infobip:google-webrtc:1.0.39079")
     implementation("androidx.credentials:credentials:1.2.2")
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
+    // Video playback (mp4, mkv, webm, mov, 3gp, avi, flv, ts...)
+    implementation("androidx.media3:media3-exoplayer:1.3.1")
+    implementation("androidx.media3:media3-ui:1.3.1")
 }

@@ -28,11 +28,14 @@ object Outbox {
         @Volatile var status: String = "Sending…"
         @Volatile var failed: Boolean = false
         @Volatile var size: Long = 0
+        @Volatile var cancelled: Boolean = false
         internal var source: File? = null
         internal var uri: Uri? = null
     }
 
     enum class Kind { VOICE, FILE, GIF, STICKER }
+
+    const val BIG_UPLOAD_BYTES = 500L * 1024 * 1024
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val main = Handler(Looper.getMainLooper())
@@ -91,10 +94,15 @@ object Outbox {
     }
 
     fun discard(p: Pending) {
+        p.cancelled = true
         pending.remove(p)
+        // A voice note's recording is ours to delete, a picked file's temp copy too.
         p.source?.delete()
         changed()
     }
+
+    // The X on a file that's still uploading.
+    fun cancel(p: Pending) = discard(p)
 
     private fun process(app: Context, p: Pending) {
         scope.launch {
@@ -109,6 +117,7 @@ object Outbox {
                         tmp.outputStream().use { out ->
                             val buf = ByteArray(256 * 1024)
                             while (true) {
+                                if (p.cancelled) throw FileService.CancelledException()
                                 val n = input.read(buf)
                                 if (n < 0) break
                                 out.write(buf, 0, n)
@@ -121,6 +130,7 @@ object Outbox {
                             }
                         }
                     } ?: throw IllegalStateException("Couldn't read that file")
+                    if (p.cancelled) { tmp.delete(); throw FileService.CancelledException() }
                     if (tmp.length() > FileService.MAX_FILE_BYTES) {
                         tmp.delete()
                         throw IllegalStateException("That file is bigger than 2 GB")
@@ -134,13 +144,14 @@ object Outbox {
                 p.status = "Sending…"
                 changed()
                 var lastPing = 0L
-                val fileId = FileService.upload(local, p.name, p.mime) { sent, total ->
+                val fileId = FileService.upload(local, p.name, p.mime, onProgress = { sent, total ->
                     p.progress = if (total > 0) sent.toFloat() / total else 0f
                     if (System.currentTimeMillis() - lastPing > 250) {
                         lastPing = System.currentTimeMillis()
                         changed()
                     }
-                }
+                }, isCancelled = { p.cancelled })
+                if (p.cancelled) throw FileService.CancelledException()
 
                 // 3. Move our copy into place under the new id, then post the message.
                 val name = when (p.kind) {
@@ -159,6 +170,10 @@ object Outbox {
                 pending.remove(p)
                 changed()
             } catch (e: Exception) {
+                if (p.cancelled) {
+                    p.source?.delete()
+                    return@launch
+                }
                 p.failed = true
                 p.status = "Not sent: ${e.message ?: "connection problem"}. Tap to retry"
                 changed()

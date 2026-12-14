@@ -17,6 +17,7 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
 import com.bumptech.glide.Glide
+import com.bumptech.glide.request.RequestOptions
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import java.io.File
 import java.text.SimpleDateFormat
@@ -44,6 +45,7 @@ class ChatAdapter(
         fun deleteForMe(m: ChatMessage)
         fun deleteForEveryone(m: ChatMessage)
         fun scrollTo(messageId: String)
+        fun openChatWith(identity: String)
     }
 
     var actions: Actions? = null
@@ -61,6 +63,16 @@ class ChatAdapter(
         private const val T_AUDIO = 3
         private const val T_FILE = 4
         private const val T_IMAGE = 5
+        private const val T_VIDEO = 6
+        private const val T_PHOTO = 7
+        private const val T_CONTACT = 8
+
+        private fun fileType(name: String, mime: String): Int = when {
+            MessageContent.isVideoFile(name, mime) -> T_VIDEO
+            MessageContent.isAudioFile(name, mime) -> T_AUDIO
+            MessageContent.isPhotoFile(name, mime) -> T_PHOTO
+            else -> T_FILE
+        }
 
         fun buildItems(messages: List<ChatMessage>, sending: List<Outbox.Pending>, hidden: Set<String> = emptySet()): List<ChatItem> {
             val out = ArrayList<ChatItem>()
@@ -116,13 +128,14 @@ class ChatAdapter(
         is ChatItem.Sending -> when (item.pending.kind) {
             Outbox.Kind.VOICE -> T_VOICE
             Outbox.Kind.GIF, Outbox.Kind.STICKER -> T_IMAGE
-            Outbox.Kind.FILE -> if (MessageContent.isAudioFile(item.pending.name, item.pending.mime)) T_AUDIO else T_FILE
+            Outbox.Kind.FILE -> fileType(item.pending.name, item.pending.mime)
         }
         is ChatItem.Msg -> when (val c = item.content) {
             is MessageContent.Text -> T_TEXT
             is MessageContent.Voice, is MessageContent.LegacyVoice -> T_VOICE
-            is MessageContent.File -> if (c.isAudio) T_AUDIO else T_FILE
+            is MessageContent.File -> fileType(c.name, c.mime)
             is MessageContent.Image -> T_IMAGE
+            is MessageContent.Contact -> T_CONTACT
         }
     }
 
@@ -133,7 +146,9 @@ class ChatAdapter(
             T_TEXT -> R.layout.item_message_text
             T_VOICE -> R.layout.item_message_voice
             T_AUDIO -> R.layout.item_message_audio
-            T_IMAGE -> R.layout.item_message_gif
+            T_IMAGE, T_PHOTO -> R.layout.item_message_gif
+            T_VIDEO -> R.layout.item_message_video
+            T_CONTACT -> R.layout.item_message_contact
             else -> R.layout.item_message_file
         }
         return object : RecyclerView.ViewHolder(inf.inflate(layout, parent, false)) {}
@@ -147,6 +162,7 @@ class ChatAdapter(
         v.isClickable = false
         val reusedWave: WaveformView? = v.findViewById(R.id.waveform)
         reusedWave?.onSeek = null
+        v.findViewById<View?>(R.id.cancelSend)?.visibility = View.GONE
         when (val item = items[position]) {
             is ChatItem.Day -> v.findViewById<TextView>(R.id.dateText).text = item.label
             is ChatItem.Msg -> bindMessage(v, item)
@@ -222,9 +238,102 @@ class ChatAdapter(
             }
             is MessageContent.Voice -> bindVoice(v, m, outgoing, c.fileId, c.durationMs, c.waveform, c.size)
             is MessageContent.LegacyVoice -> bindLegacyVoice(v, m, outgoing, c)
-            is MessageContent.File -> if (c.isAudio) bindAudioFile(v, m, outgoing, c) else bindFile(v, m, outgoing, c)
+            is MessageContent.File -> when (fileType(c.name, c.mime)) {
+                T_AUDIO -> bindAudioFile(v, m, outgoing, c)
+                T_VIDEO -> bindVideo(v, m, outgoing, c)
+                T_PHOTO -> bindPhoto(v, m, outgoing, c)
+                else -> bindFile(v, m, outgoing, c)
+            }
             is MessageContent.Image -> bindImage(v, m, outgoing, c)
+            is MessageContent.Contact -> bindContact(v, m, c)
         }
+    }
+
+    private fun bindDownloadProgress(v: View, state: LocalMedia.State, fileId: String) {
+        val progress = v.findViewById<CircularProgressIndicator>(R.id.progressCircle)
+        progress.visibility = if (state == LocalMedia.State.DOWNLOADING) View.VISIBLE else View.GONE
+        if (state == LocalMedia.State.DOWNLOADING) {
+            progress.setProgressCompat(((LocalMedia.downloading[fileId] ?: 0f) * 100).toInt(), true)
+        }
+    }
+
+    private fun showThumb(image: ImageView, file: File?, video: Boolean) {
+        if (file != null) {
+            if (image.tag != file.path) {
+                image.tag = file.path
+                val req = Glide.with(image).load(file)
+                if (video) req.apply(RequestOptions.frameOf(1_000_000L)).into(image) else req.into(image)
+            }
+        } else {
+            image.tag = null
+            Glide.with(image).clear(image)
+            image.setImageDrawable(null)
+        }
+    }
+
+    private fun bindVideo(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.File) {
+        val image = v.findViewById<ImageView>(R.id.image)
+        v.findViewById<TextView>(R.id.videoInfo).text = "🎬 " + MessageContent.formatSize(c.size)
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size, me, other)
+        val state = LocalMedia.state(context, c.fileId)
+        val file = LocalMedia.find(context, c.fileId)
+        bindDownloadProgress(v, state, c.fileId)
+        v.findViewById<View>(R.id.playIcon).visibility = if (file != null) View.VISIBLE else View.GONE
+        showThumb(image, file, video = true)
+        setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
+        v.setOnClickListener {
+            when {
+                file != null -> VideoPlayerActivity.open(context, file, c.name, c.mime)
+                state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, c.name, c.size)
+                else -> explainMissing(state, outgoing, c.fileId)
+            }
+        }
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
+    }
+
+    private fun stylePhoto(v: View) {
+        val image = v.findViewById<ImageView>(R.id.image)
+        val d = context.resources.displayMetrics.density
+        image.scaleType = ImageView.ScaleType.CENTER_CROP
+        image.layoutParams.width = (240 * d).toInt()
+        image.layoutParams.height = (240 * d).toInt()
+        image.requestLayout()
+        v.findViewById<View>(R.id.gifLabel).visibility = View.GONE
+    }
+
+    private fun bindPhoto(v: View, m: ChatMessage, outgoing: Boolean, c: MessageContent.File) {
+        stylePhoto(v)
+        val image = v.findViewById<ImageView>(R.id.image)
+        if (!outgoing) LocalMedia.autoDownload(context, c.fileId, c.name, c.size, me, other)
+        val state = LocalMedia.state(context, c.fileId)
+        val file = LocalMedia.find(context, c.fileId)
+        bindDownloadProgress(v, state, c.fileId)
+        showThumb(image, file, video = false)
+        setStatus(v, if (file == null) missingText(state, outgoing, c.fileId) else null)
+        v.setOnClickListener {
+            when {
+                file != null -> if (!LocalMedia.open(context, file, c.mime)) {
+                    Toast.makeText(context, "No app on this phone can show this picture", Toast.LENGTH_SHORT).show()
+                }
+                state == LocalMedia.State.WAITING && !outgoing -> LocalMedia.retry(context, c.fileId, c.name, c.size)
+                else -> explainMissing(state, outgoing, c.fileId)
+            }
+        }
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), file); true }
+    }
+
+    private fun bindContact(v: View, m: ChatMessage, c: MessageContent.Contact) {
+        val name = c.name.ifBlank { Avatars.displayName(c.identity) }
+        v.findViewById<TextView>(R.id.contactCardName).text = name
+        v.findViewById<TextView>(R.id.contactCardId).text = c.identity
+        Avatars.load(v.findViewById(R.id.contactCardAvatar), c.identity)
+        val action = v.findViewById<TextView>(R.id.contactCardAction)
+        val isMe = Identity.parse(c.identity)?.full() == Identity.parse(me)?.full()
+        action.text = if (isMe) "This is you" else "Message"
+        val open = View.OnClickListener { if (!isMe) actions?.openChatWith(c.identity) }
+        action.setOnClickListener(open)
+        v.setOnClickListener(open)
+        v.setOnLongClickListener { showMenu(ChatItem.Msg(m, c), null); true }
     }
 
     // The quoted message above a reply.
@@ -503,6 +612,11 @@ class ChatAdapter(
         circle.visibility = if (p.failed) View.GONE else View.VISIBLE
         circle.setProgressCompat((p.progress * 100).toInt(), true)
         v.setOnClickListener { if (p.failed) Outbox.retry(context, p) }
+        v.findViewById<View?>(R.id.cancelSend)?.apply {
+            // Only big uploads are slow enough to need a cancel button.
+            visibility = if (p.failed || p.size < Outbox.BIG_UPLOAD_BYTES) View.GONE else View.VISIBLE
+            setOnClickListener { Outbox.cancel(p) }
+        }
         v.setOnLongClickListener {
             AlertDialog.Builder(context)
                 .setItems(arrayOf("Cancel sending")) { _, _ -> Outbox.discard(p) }
@@ -526,7 +640,14 @@ class ChatAdapter(
                 }
             }
             Outbox.Kind.FILE -> {
-                v.findViewById<TextView>(R.id.fileNameText).text = p.name
+                val type = fileType(p.name, p.mime)
+                if (type == T_PHOTO) stylePhoto(v)
+                if (type == T_VIDEO || type == T_PHOTO) {
+                    v.findViewById<View?>(R.id.playIcon)?.visibility = View.GONE
+                    v.findViewById<TextView?>(R.id.videoInfo)?.text = "🎬 " + MessageContent.formatSize(p.size)
+                    showThumb(v.findViewById(R.id.image), p.source, video = type == T_VIDEO)
+                }
+                v.findViewById<TextView?>(R.id.fileNameText)?.text = p.name
                 val playButton: View? = v.findViewById(R.id.playButton)
                 val stateIcon: View? = v.findViewById(R.id.fileStateIcon)
                 val info: TextView? = v.findViewById(R.id.fileInfoText)
@@ -568,6 +689,13 @@ class ChatAdapter(
                 options.add("Delete from this phone" to { confirmDelete(c.fileId) })
             }
             is MessageContent.LegacyVoice -> {}
+            is MessageContent.Contact -> {
+                options.add("Copy username" to {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("username", c.identity))
+                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                })
+            }
         }
         options.add("Delete" to { confirmDeleteMessage(m, mine && !deleted) })
         AlertDialog.Builder(context)

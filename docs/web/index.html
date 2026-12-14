@@ -124,6 +124,29 @@
   .file .fname { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .file .fsize { font-size: 12px; color: var(--dim); }
   .file audio { display: block; width: 260px; margin-top: 6px; height: 32px; }
+  .vthumb { position: relative; width: 300px; max-width: 100%; aspect-ratio: 16/10; background: #000; border-radius: 8px; overflow: hidden; cursor: pointer; display: block; }
+  .vthumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+  .vthumb .vplay { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
+  .vthumb .vplay svg { width: 30px; height: 30px; fill: #fff; }
+  .vthumb .vlabel { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.55); color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 8px; }
+  .photo { max-width: 300px; max-height: 340px; border-radius: 8px; display: block; cursor: zoom-in; }
+  .ccard { display: flex; align-items: center; gap: 10px; min-width: 230px; padding: 2px 0 6px; }
+  .ccard b { display: block; } .ccard small { color: var(--dim); }
+  .ccard-act { display: block; width: 100%; border: 0; border-top: 1px solid var(--line); background: none; color: var(--send); font-weight: 600; padding: 9px 0 3px; }
+  .xbtn { width: 28px; height: 28px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; line-height: 1; flex-shrink: 0; }
+  #player { position: fixed; inset: 0; background: #000; z-index: 50; display: flex; flex-direction: column; }
+  #player video { flex: 1; min-height: 0; width: 100%; background: #000; }
+  #player .ptop, #player .pbot { display: flex; align-items: center; gap: 10px; padding: 8px 12px; color: #fff; background: rgba(0,0,0,.6); }
+  #player .ptop { position: absolute; top: 0; left: 0; right: 0; }
+  #player .pbot { position: absolute; bottom: 0; left: 0; right: 0; }
+  #player button { background: none; border: 0; color: #fff; font-size: 15px; padding: 6px 8px; }
+  #player .ptitle { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #player input[type=range] { flex: 1; accent-color: #fff; }
+  #player .pbig { position: absolute; left: 50%; top: 50%; width: 76px; height: 76px; margin: -38px 0 0 -38px; border-radius: 50%; background: rgba(0,0,0,.55) !important; display: grid; place-items: center; }
+  #player .pbig svg { width: 40px; height: 40px; fill: #fff; }
+  #player.idle .ptop, #player.idle .pbot, #player.idle .pbig { opacity: 0; transition: opacity .3s; }
+  #player .perr { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; text-align: center; }
+  #player .perr a { color: #fff; display: inline-block; margin-top: 12px; border: 1px solid #fff; border-radius: 4px; padding: 8px 14px; text-decoration: none; }
   .gone { font-size: 13px; color: var(--dim); font-style: italic; }
   .progress { height: 3px; background: rgba(0,0,0,.1); border-radius: 2px; margin-top: 6px; overflow: hidden; }
   .progress b { display: block; height: 100%; background: var(--send); width: 0; }
@@ -514,11 +537,20 @@ function newId() {
   const b = crypto.getRandomValues(new Uint8Array(12));
   return b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
+// Writes go one at a time, so files finishing together don't overwrite each other.
+let writeQueue = Promise.resolve();
+function queued(fn) {
+  const run = writeQueue.then(fn, fn);
+  writeQueue = run.catch(() => {});
+  return run;
+}
 async function sendMessage(from, to, text) {
-  const list = await getMessages(from, to);
   const msg = { id: newId(), from: norm(from), text, timestamp: Math.floor(Date.now() / 1000) };
-  list.push(msg);
-  await kvPut(convKey(from, to), encodeMessages(list));
+  await queued(async () => {
+    const list = await getMessages(from, to);
+    list.push(msg);
+    await kvPut(convKey(from, to), encodeMessages(list));
+  });
   try { await addContact(from, to); await addContact(to, from); } catch (e) { /* not fatal */ }
   if (isOfficial(from) && text.trim().toLowerCase() === VERIFY_PHRASE) {
     try {
@@ -548,12 +580,22 @@ function parseContent(text) {
     p = inner(pre);
     if (p && p.length === 3 && /^\d+$/.test(p[1])) return { type: "image", id: p[0], size: +p[1], mime: p[2], sticker };
   }
+  p = inner("[[CONTACT:");
+  if (p && p.length === 2 && parseId(p[0])) return { type: "contact", id: norm(p[0]), name: p[1] };
   p = inner("[[FILE:");
   if (p && p.length === 4 && /^\d+$/.test(p[3])) return { type: "file", id: p[0], name: p[1], mime: p[2], size: +p[3] };
   return { type: "text", text };
 }
 const AUDIO_EXT = new Set("mp3 m4a aac wav ogg oga opus flac mid midi amr 3gp wma aif aiff mka xmf mxmf rtttl imy ota".split(" "));
-const isAudio = (name, mime) => mime.startsWith("audio/") || AUDIO_EXT.has((name.split(".").pop() || "").toLowerCase());
+const VIDEO_EXT = new Set("mp4 m4v mov mkv webm 3gp 3g2 avi flv ts mts m2ts mpg mpeg ogv wmv asf".split(" "));
+const PHOTO_EXT = new Set("jpg jpeg png webp heic heif bmp".split(" "));
+const extLower = (name) => (name.includes(".") ? name.split(".").pop() : "").toLowerCase();
+const isAudio = (name, mime) => mime.startsWith("audio/") ||
+  (!mime.startsWith("video/") && !mime.startsWith("image/") && AUDIO_EXT.has(extLower(name)));
+const isVideo = (name, mime) => mime.startsWith("video/") ||
+  (!mime.startsWith("audio/") && VIDEO_EXT.has(extLower(name)) && !AUDIO_EXT.has(extLower(name)));
+const isPhoto = (name, mime) => mime.startsWith("image/") ? !mime.includes("svg")
+  : mime === "application/octet-stream" && PHOTO_EXT.has(extLower(name));
 const fmtDur = (ms) => { const s = Math.max(0, Math.floor(ms / 1000)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 function fmtSize(b) {
   if (b >= 1073741824) return (b / 1073741824).toFixed(1) + " GB";
@@ -566,7 +608,9 @@ function preview(text) {
   switch (c.type) {
     case "voice": return "🎤 Voice message (" + fmtDur(c.dur) + ")";
     case "legacyVoice": return "🎤 Voice message";
-    case "file": return (isAudio(c.name, c.mime) ? "🎵 " : "📄 ") + c.name;
+    case "file": return isVideo(c.name, c.mime) ? "🎬 Video" : isAudio(c.name, c.mime) ? "🎵 " + c.name
+      : isPhoto(c.name, c.mime) ? "📷 Photo" : "📄 " + c.name;
+    case "contact": return "👤 Contact: " + c.name;
     case "image": return c.sticker ? "Sticker" : "GIF";
     default: return c.text;
   }
@@ -600,7 +644,10 @@ async function showGone(el, out) {
 }
 
 // ---------- file upload (chunked, resumable) ----------
-async function uploadFile(file, onProgress) {
+const PARALLEL_PARTS = 4;
+const BIG_UPLOAD = 500 * 1024 * 1024;   // uploads this big get a cancel button
+async function uploadFile(file, onProgress, job) {
+  job = job || {};
   if (file.size < 1) throw new Error("That file is empty.");
   if (file.size > MAX_FILE) throw new Error("That file is bigger than 2 GB.");
   const r = await fetch(API + "/files/init", { method: "POST", headers: { "Content-Type": "application/json" },
@@ -608,23 +655,70 @@ async function uploadFile(file, onProgress) {
   const init = await r.json().catch(() => ({}));
   if (!r.ok || !init.fileId) throw new Error(init.error || "Couldn't start the upload (" + r.status + ").");
   const id = init.fileId, chunk = Math.max(65536, init.chunkSize || 8388608);
-  let offset = 0, fails = 0;
-  while (offset < file.size) {
+  const controllers = new Set();
+  job.abort = { abort: () => controllers.forEach((c) => c.abort()) };
+  const cancelled = () => {
+    fetch(API + "/files/" + id, { method: "DELETE" }).catch(() => {});
+    return Object.assign(new Error("Cancelled"), { cancelled: true });
+  };
+  const put = async (url, body) => {
+    const c = new AbortController();
+    controllers.add(c);
     try {
-      const res = await fetch(API + "/files/" + id + "/chunk?offset=" + offset, { method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" }, body: file.slice(offset, offset + chunk) });
-      const body = await res.json().catch(() => ({}));
-      if (res.status === 409 && typeof body.received === "number") { offset = body.received; continue; }
-      if (res.status === 410) throw Object.assign(new Error("The upload expired. Please try again."), { fatal: true });
-      if (!res.ok) throw new Error(body.error || "Upload failed (" + res.status + ")");
-      offset = body.received; fails = 0;
-      onProgress(offset / file.size);
-    } catch (e) {
-      if (e.fatal || ++fails > 6) throw e;
-      await new Promise((ok) => setTimeout(ok, 1500 * fails));
-      try { const s = await (await fetch(API + "/files/" + id + "/status")).json(); if (typeof s.received === "number") offset = s.received; } catch (x) { /* keep offset */ }
+      return await fetch(url, { method: "PUT", signal: c.signal, headers: { "Content-Type": "application/octet-stream" }, body });
+    } finally { controllers.delete(c); }
+  };
+
+  if (init.parallel) {
+    // Several parts at once, in any order.
+    const total = Math.ceil(file.size / chunk);
+    const sent = new Map();
+    let next = 0, failed = null;
+    const report = () => { let n = 0; for (const v of sent.values()) n += v; onProgress(n / file.size); };
+    const worker = async () => {
+      while (!failed && next < total) {
+        const index = next++;
+        const start = index * chunk, body = file.slice(start, start + chunk);
+        for (let tries = 1; ; tries++) {
+          if (job.cancelled) throw cancelled();
+          try {
+            const res = await put(API + "/files/" + id + "/part?index=" + index, body);
+            if (res.status === 410) throw Object.assign(new Error("The upload expired. Please try again."), { fatal: true });
+            if (!res.ok) throw new Error("Upload failed (" + res.status + ")");
+            sent.set(index, body.size);
+            report();
+            break;
+          } catch (e) {
+            if (job.cancelled) throw cancelled();
+            if (e.fatal || tries > 6) throw e;
+            await new Promise((ok) => setTimeout(ok, 1000 * tries));
+          }
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(PARALLEL_PARTS, total) }, () => worker().catch((e) => { failed = failed || e; })));
+    if (failed) throw failed;
+  } else {
+    let offset = 0, fails = 0;
+    while (offset < file.size) {
+      if (job.cancelled) throw cancelled();
+      try {
+        const res = await put(API + "/files/" + id + "/chunk?offset=" + offset, file.slice(offset, offset + chunk));
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 409 && typeof body.received === "number") { offset = body.received; continue; }
+        if (res.status === 410) throw Object.assign(new Error("The upload expired. Please try again."), { fatal: true });
+        if (!res.ok) throw new Error(body.error || "Upload failed (" + res.status + ")");
+        offset = body.received; fails = 0;
+        onProgress(offset / file.size);
+      } catch (e) {
+        if (job.cancelled) throw cancelled();
+        if (e.fatal || ++fails > 6) throw e;
+        await new Promise((ok) => setTimeout(ok, 1500 * fails));
+        try { const st = await (await fetch(API + "/files/" + id + "/status")).json(); if (typeof st.received === "number") offset = st.received; } catch (x) { /* keep offset */ }
+      }
     }
   }
+  if (job.cancelled) throw cancelled();
   const done = await fetch(API + "/files/" + id + "/complete", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
   if (!done.ok) throw new Error("Couldn't finish the upload.");
   return id;
@@ -676,7 +770,7 @@ function popupMenu(anchor, items) {
   }
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
-  m.style.top = r.bottom + 4 + "px";
+  m.style.top = (r.bottom + 4 + m.offsetHeight > innerHeight ? Math.max(8, r.top - 4 - m.offsetHeight) : r.bottom + 4) + "px";
   m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + "px";
   setTimeout(() => document.addEventListener("click", () => m.remove(), { once: true }), 0);
 }
@@ -1050,8 +1144,9 @@ function drawMessages() {
   }
   for (const p of pending) {
     html += `<div class="m out" data-pending="${p.key}"><div class="bub"><div class="file"><div class="ext">${esc(extOf(p.file.name))}</div>
-      <div><div class="fname">${esc(p.file.name)}</div><div class="fsize">${p.error ? esc(p.error) : "Sending… " + fmtSize(p.file.size)}</div>
-      <div class="progress"><b style="width:${Math.round(p.progress * 100)}%"></b></div></div></div></div></div>`;
+      <div style="flex:1;min-width:0"><div class="fname">${esc(p.file.name)}</div><div class="fsize">${p.error ? esc(p.error) : "Sending… " + fmtSize(p.file.size)}</div>
+      <div class="progress"><b style="width:${Math.round(p.progress * 100)}%"></b></div></div>
+      ${p.error || p.file.size < BIG_UPLOAD ? "" : `<button class="xbtn" data-cancel="${p.key}" title="Cancel">✕</button>`}</div></div></div>`;
   }
   box.innerHTML = html;
   wireMessages();
@@ -1088,7 +1183,21 @@ function bubble(m, out) {
     case "image":
       return `<div class="bub ${c.sticker ? "sticker" : "gif"}"><img src="${fileUrl(c.id)}" alt="${c.sticker ? "Sticker" : "GIF"}" loading="lazy">
         <span class="gone hidden">${goneText(out)}</span>${metaHtml(m, true)}</div>`;
+    case "contact":
+      return `<div class="bub"><div class="ccard"><img class="av" src="${avatarSrc(c.id)}" alt="">
+        <div><b>${esc(c.name || (parseId(c.id) || {}).user || c.id)}</b><small>${esc(c.id)}</small></div></div>
+        ${metaHtml(m, true)}<button class="ccard-act" data-contact="${esc(c.id)}">${c.id === me ? "This is you" : "Message"}</button></div>`;
     case "file": {
+      if (isVideo(c.name, c.mime)) {
+        return `<div class="bub"><div class="vthumb" data-video="${esc(c.id)}" data-name="${esc(c.name)}">
+          <video preload="metadata" muted playsinline src="${fileUrl(c.id)}#t=1"></video>
+          <span class="vplay"><svg><use href="#i-play"/></svg></span><span class="vlabel">🎬 ${fmtSize(c.size)}</span></div>
+          <div class="gone hidden">${goneText(out)}</div>${metaHtml(m, true)}</div>`;
+      }
+      if (isPhoto(c.name, c.mime)) {
+        return `<div class="bub"><img class="photo" src="${fileUrl(c.id)}" alt="Photo" loading="lazy" data-full="${fileUrl(c.id)}">
+          <div class="gone hidden">${goneText(out)}</div>${metaHtml(m, true)}</div>`;
+      }
       const audio = isAudio(c.name, c.mime);
       return `<div class="bub"><a class="file${audio ? " audio" : ""}" href="${fileUrl(c.id)}" target="_blank" rel="noopener" data-file="${esc(c.id)}">
         <div class="ext">${audio ? '<svg width="20" height="20" style="fill:#fff"><use href="#i-mic"/></svg>' : esc(extOf(c.name))}</div>
@@ -1130,6 +1239,27 @@ function wireMessages() {
   });
   box.querySelectorAll(".bub img[loading]").forEach((img) => {
     img.onerror = () => { img.classList.add("hidden"); img.parentElement.classList.remove("sticker"); showGone(img.parentElement.querySelector(".gone"), !!img.closest(".m.out")); };
+  });
+  box.querySelectorAll("[data-cancel]").forEach((b) => b.onclick = () => {
+    const p = pending.find((x) => x.key === +b.dataset.cancel);
+    if (!p) return;
+    p.cancelled = true;
+    if (p.abort) p.abort.abort();
+    pending = pending.filter((x) => x !== p);
+    drawMessages();
+  });
+  box.querySelectorAll("[data-contact]").forEach((b) => b.onclick = () => openSharedContact(b.dataset.contact));
+  box.querySelectorAll("img.photo").forEach((img) => img.onclick = () => window.open(img.dataset.full, "_blank", "noopener"));
+  box.querySelectorAll(".vthumb").forEach((t) => {
+    const v = t.querySelector("video");
+    // No preview can mean the browser can't decode it, or that the file is gone.
+    v.onerror = async () => {
+      let status = 0;
+      try { status = (await fetch(fileUrl(t.dataset.video), { method: "HEAD" })).status; } catch (e) { /* offline */ }
+      if (status === 404 || status === 410) { t.classList.add("hidden"); showGone(t.parentElement.querySelector(".gone"), !!t.closest(".m.out")); }
+      else v.classList.add("hidden");
+    };
+    t.onclick = () => openPlayer(fileUrl(t.dataset.video), t.dataset.name);
   });
   box.querySelectorAll("audio").forEach((a) => {
     a.onerror = () => { a.classList.add("hidden"); showGone(a.parentElement.querySelector(".gone"), !!a.closest(".m.out")); };
@@ -1231,7 +1361,146 @@ async function sendText() {
   }
 }
 
-$("attachBtn").onclick = () => $("attachFile").click();
+const DOC_TYPES = ".pdf,.txt,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.odt,.ods,.odp,.rtf,.csv,.epub,.md";
+function pickFiles(accept, capture) {
+  const f = $("attachFile");
+  f.accept = accept || "";
+  if (capture) f.setAttribute("capture", "environment"); else f.removeAttribute("capture");
+  f.multiple = !capture;
+  f.click();
+}
+$("attachBtn").onclick = (e) => {
+  e.stopPropagation();
+  popupMenu(e.currentTarget, [
+    ["🖼️  Picture", () => pickFiles("image/*")],
+    ["📷  Camera", () => pickFiles("image/*,video/*", true)],
+    ["📄  Document", () => pickFiles(DOC_TYPES)],
+    ["🎬  Video", () => pickFiles("video/*")],
+    ["📁  File", () => pickFiles("")],
+    ["👤  Contact", shareContact],
+  ]);
+};
+
+// ---------- sharing a contact ----------
+async function shareContact() {
+  const to = peer;
+  if (!to) return;
+  const v = await dialog("Share a contact",
+    `<p>Who do you want to send to ${esc(displayName(to))}? Type name@subdomain, or just a private subdomain.</p>
+     <label class="field"><input placeholder="e.g. sam@matrix.fun" autocapitalize="off"></label>
+     <button class="pick" data-value="__pick">Pick from my contacts…</button>`,
+    [{ label: "Cancel", value: null }, { label: "Send", primary: true }]);
+  if (v === "__pick") return pickContactToShare(to);
+  if (v && v.trim()) findContactToShare(v.trim().toLowerCase(), to);
+}
+async function pickContactToShare(to) {
+  let list = [];
+  try { list = (await listContacts(me)).filter((c) => c !== to); } catch (e) { /* empty */ }
+  if (!list.length) return toast("You don't have any other contacts yet.");
+  const pick = await dialog("Share a contact",
+    list.map((c) => `<button class="pick" data-value="${esc(c)}">${esc(displayName(c))} <small style="color:var(--dim)">${esc(c)}</small></button>`).join(""),
+    [{ label: "Cancel", value: null }]);
+  if (pick) sendContact(pick, to);
+}
+async function findContactToShare(q, to) {
+  try {
+    q = q.replace(/^@/, "");
+    if (q.includes("@")) {
+      const id = parseId(q);
+      if (!id) return toast("Use the form username@subdomain.");
+      if (!(await getUser(full(id)))) return toast(`No one is called ${id.user} on ${id.sub}.`);
+      return sendContact(full(id), to);
+    }
+    if (PRESETS.includes(q) || q === OFFICIAL_SUB) return toast(`${q} is public, so type their name too, like name@${q}`);
+    const rec = await getSubdomain(q);
+    if (!rec) return toast(`There's no subdomain called "${q}".`);
+    if (rec.visibility !== "PRIVATE") return toast(`${q} is public, so type their name too, like name@${q}`);
+    let members = [];
+    try {
+      const r = await fetch(API + "/subdomain/" + encodeURIComponent(q) + "/members");
+      if (r.ok) members = (await r.json()).members || [];
+    } catch (e) { /* fall back below */ }
+    if (!members.length && rec.createdBy) members = [norm(rec.createdBy)];
+    if (!members.length) return toast(`No one has an account on ${q} yet.`);
+    if (members.length === 1) return sendContact(members[0], to);
+    const pick = await dialog(`Who on ${q}?`,
+      members.map((m) => `<button class="pick" data-value="${esc(m)}">${esc(m)}</button>`).join(""), [{ label: "Cancel", value: null }]);
+    if (pick) sendContact(pick, to);
+  } catch (e) { toast("Couldn't search. Check your connection."); }
+}
+async function sendContact(id, to) {
+  id = norm(id);
+  try {
+    await loadProfile(id).catch(() => {});
+    const name = displayName(id).replace(/\|/g, " ").replace(/\]\]/g, " ");
+    await sendMessage(me, to, `[[CONTACT:${id}|${name}]]`);
+    toast("Invitation sent");
+    if (peer === to) await refreshChat(true);
+  } catch (e) { toast("Couldn't send. Check your connection."); }
+}
+async function openSharedContact(id) {
+  if (id === me) return;
+  if (id === peer) return;
+  try { await addContact(me, id); } catch (e) { /* added when a message is sent anyway */ }
+  openChat(id);
+  refreshList();
+}
+
+// ---------- video player ----------
+function openPlayer(src, title) {
+  stopAllAudio(true);
+  const o = document.createElement("div");
+  o.id = "player";
+  o.innerHTML = `<video playsinline preload="auto"></video>
+    <div class="ptop"><button data-a="close" title="Close">✕</button><span class="ptitle"></span>
+      <a data-a="dl" style="color:#fff;font-size:14px" download>Download</a></div>
+    <button class="pbig" data-a="play" title="Play"><svg><use href="#i-play"/></svg></button>
+    <div class="pbot"><span class="pt">0:00</span><input type="range" min="0" max="1000" value="0"><span class="pd">0:00</span>
+      <button data-a="speed" title="Speed">1x</button><button data-a="full" title="Full screen">⛶</button></div>`;
+  document.body.appendChild(o);
+  const v = o.querySelector("video"), range = o.querySelector("input"), big = o.querySelector(".pbig");
+  o.querySelector(".ptitle").textContent = title || "Video";
+  o.querySelector("[data-a=dl]").href = src;
+  const speeds = [1, 1.25, 1.5, 2, 0.5, 0.75];
+  let si = 0, idle, dragging = false;
+  const fmt = (t) => { t = Math.floor(t || 0); return t >= 3600 ? `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}` : fmtDur(t * 1000); };
+  const wake = () => { o.classList.remove("idle"); clearTimeout(idle); if (!v.paused) idle = setTimeout(() => o.classList.add("idle"), 2500); };
+  const toggle = () => { if (v.paused) v.play().catch(() => {}); else v.pause(); };
+  const close = () => { v.pause(); v.removeAttribute("src"); v.load(); o.remove(); document.removeEventListener("keydown", keys); if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); };
+  const keys = (e) => {
+    if (e.key === "Escape" && !document.fullscreenElement) { e.stopPropagation(); close(); }
+    else if (e.key === " ") { e.preventDefault(); toggle(); }
+    else if (e.key === "ArrowRight") v.currentTime += 5;
+    else if (e.key === "ArrowLeft") v.currentTime -= 5;
+    wake();
+  };
+  document.addEventListener("keydown", keys);
+  v.onplay = () => { big.innerHTML = '<svg><use href="#i-pause"/></svg>'; wake(); };
+  v.onpause = () => { big.innerHTML = '<svg><use href="#i-play"/></svg>'; wake(); };
+  const setText = (sel, t) => { const el = o.querySelector(sel); if (el) el.textContent = t; };
+  v.onloadedmetadata = () => setText(".pd", fmt(v.duration));
+  v.ontimeupdate = () => { if (!dragging && v.duration) range.value = Math.round(v.currentTime / v.duration * 1000); setText(".pt", fmt(v.currentTime)); };
+  v.onerror = () => {
+    if (!v.getAttribute("src") || o.querySelector(".perr")) return;
+    o.querySelectorAll(".pbig,.pbot").forEach((x) => x.remove());
+    const err = document.createElement("div");
+    err.className = "perr";
+    err.innerHTML = 'This video\'s format can\'t be played in this browser.<br><a download>Download it instead</a>';
+    err.querySelector("a").href = src;
+    o.appendChild(err);
+  };
+  range.oninput = () => { dragging = true; if (v.duration) o.querySelector(".pt").textContent = fmt(range.value / 1000 * v.duration); };
+  range.onchange = () => { dragging = false; if (v.duration) v.currentTime = range.value / 1000 * v.duration; };
+  o.onmousemove = wake;
+  v.onclick = toggle;
+  o.querySelector("[data-a=close]").onclick = close;
+  big.onclick = toggle;
+  o.querySelector("[data-a=speed]").onclick = (e) => { si = (si + 1) % speeds.length; v.playbackRate = speeds[si]; e.currentTarget.textContent = speeds[si] + "x"; };
+  o.querySelector("[data-a=full]").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else o.requestFullscreen && o.requestFullscreen().catch(() => {}); };
+  v.src = src;
+  v.play().catch(() => {});
+  wake();
+}
 $("attachFile").onchange = () => {
   const files = Array.from($("attachFile").files);
   $("attachFile").value = "";
@@ -1247,7 +1516,7 @@ let pendingSeq = 0;
 async function sendFile(file) {
   if (!peer) return;
   const to = peer;
-  const p = { key: ++pendingSeq, file, progress: 0, error: null };
+  const p = { key: ++pendingSeq, file, progress: 0, error: null, cancelled: false };
   pending.push(p);
   drawMessages();
   $("msgs").scrollTop = $("msgs").scrollHeight;
@@ -1260,12 +1529,14 @@ async function sendFile(file) {
         const bar = document.querySelector(`[data-pending="${p.key}"] .progress b`);
         if (bar) bar.style.width = Math.round(f * 100) + "%";
       }
-    });
+    }, p);
+    if (p.cancelled) return;
     const name = file.name.replace(/\|/g, "_").replace(/\]\]/g, "__");
     await sendMessage(me, to, `[[FILE:${id}|${name}|${file.type || "application/octet-stream"}|${file.size}]]`);
     pending = pending.filter((x) => x !== p);
     await refreshChat(true);
   } catch (e) {
+    if (p.cancelled || e.cancelled) { pending = pending.filter((x) => x !== p); if (peer === to) drawMessages(); return; }
     p.error = e.message || "Couldn't send the file.";
     drawMessages();
     toast(p.error);
@@ -1346,7 +1617,7 @@ function logout() {
   history.replaceState(null, "", location.pathname);
   showAuth("loginCard");
 }
-document.addEventListener("keydown", (e) => { if (e.key === "Escape" && peer && !document.querySelector(".overlay")) closeChat(); });
+document.addEventListener("keydown", (e) => { if (e.key === "Escape" && peer && !document.querySelector(".overlay, #player")) closeChat(); });
 
 // ---------- boot ----------
 fetch(API + "/rryyt").catch(() => {});   // wake the server early

@@ -23,6 +23,8 @@ sealed class MessageContent {
         val size: Long
     ) : MessageContent() {
         val isAudio: Boolean get() = isAudioFile(name, mime)
+        val isVideo: Boolean get() = isVideoFile(name, mime)
+        val isPhoto: Boolean get() = isPhotoFile(name, mime)
 
         fun toMessageText(): String =
             "$FILE_PREFIX$fileId|${name.replace("|", "_").replace("]]", "__")}|$mime|$size]]"
@@ -34,6 +36,12 @@ sealed class MessageContent {
             (if (sticker) STICKER_PREFIX else GIF_PREFIX) + "$fileId|$size|$mime]]"
     }
 
+    // A shared contact: tapping it opens a chat with that person.
+    data class Contact(val identity: String, val name: String) : MessageContent() {
+        fun toMessageText(): String =
+            "$CONTACT_PREFIX$identity|${name.replace("|", " ").replace("]]", " ")}]]"
+    }
+
     data class LegacyVoice(val base64Audio: String) : MessageContent()
 
     companion object {
@@ -42,6 +50,7 @@ sealed class MessageContent {
         const val LEGACY_VOICE_PREFIX = "[[VOICE_MP3_B64]]"
         const val GIF_PREFIX = "[[GIF:"
         const val STICKER_PREFIX = "[[STICKER:"
+        const val CONTACT_PREFIX = "[[CONTACT:"
 
         // A reply starts with [[REPLY:<message id>]] followed by the message itself.
         const val REPLY_PREFIX = "[[REPLY:"
@@ -80,6 +89,10 @@ sealed class MessageContent {
                     if (p.size == 3 && size != null) return Image(p[0], size, p[2], sticker)
                 }
             }
+            if (text.startsWith(CONTACT_PREFIX) && text.endsWith("]]")) {
+                val p = text.removePrefix(CONTACT_PREFIX).removeSuffix("]]").split("|")
+                if (p.size == 2 && Identity.parse(p[0]) != null) return Contact(p[0], p[1])
+            }
             if (text.startsWith(FILE_PREFIX) && text.endsWith("]]")) {
                 val p = text.removePrefix(FILE_PREFIX).removeSuffix("]]").split("|")
                 if (p.size == 4) {
@@ -95,15 +108,42 @@ sealed class MessageContent {
             is Text -> c.text
             is Voice -> "🎤 Voice message (${formatDuration(c.durationMs)})"
             is LegacyVoice -> "🎤 Voice message"
-            is File -> if (c.isAudio) "🎵 ${c.name}" else "📄 ${c.name}"
+            is File -> when {
+                c.isAudio -> "🎵 ${c.name}"
+                c.isVideo -> "🎬 Video"
+                c.isPhoto -> "📷 Photo"
+                else -> "📄 ${c.name}"
+            }
+            is Contact -> "👤 Contact: ${c.name}"
             is Image -> if (c.sticker) "Sticker" else "GIF"
         }
 
         fun isAudioFile(name: String, mime: String): Boolean {
             if (mime.startsWith("audio/")) return true
+            if (mime.startsWith("video/") || mime.startsWith("image/")) return false
             val ext = name.substringAfterLast('.', "").lowercase()
             return ext in AUDIO_EXTENSIONS
         }
+
+        fun isVideoFile(name: String, mime: String): Boolean {
+            if (mime.startsWith("video/")) return true
+            if (mime.startsWith("audio/")) return false
+            val ext = name.substringAfterLast('.', "").lowercase()
+            return ext in VIDEO_EXTENSIONS && ext !in AUDIO_EXTENSIONS
+        }
+
+        fun isPhotoFile(name: String, mime: String): Boolean {
+            val ext = name.substringAfterLast('.', "").lowercase()
+            if (mime.startsWith("image/")) return !mime.contains("svg")
+            return mime == "application/octet-stream" && ext in PHOTO_EXTENSIONS
+        }
+
+        private val VIDEO_EXTENSIONS = setOf(
+            "mp4", "m4v", "mov", "mkv", "webm", "3gp", "3g2", "avi", "flv", "ts", "mts", "m2ts",
+            "mpg", "mpeg", "ogv", "wmv", "asf"
+        )
+
+        private val PHOTO_EXTENSIONS = setOf("jpg", "jpeg", "png", "webp", "heic", "heif", "bmp")
 
         private val AUDIO_EXTENSIONS = setOf(
             "mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "mid", "midi",
