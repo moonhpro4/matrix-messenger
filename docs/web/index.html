@@ -261,6 +261,7 @@
 "use strict";
 const API = "https://matrix-server-69u5.onrender.com";
 const PRESETS = ["matrix.fun", "clou.org", "msgive.xyz"];
+const LOGIN_CHIPS = ["matrix.open.app", ...PRESETS];
 const OFFICIAL_SUB = "matrix.open.app";
 const VERIFY_PHRASE = "matrix132";
 const MAX_FILE = 2 * 1024 * 1024 * 1024;
@@ -688,7 +689,7 @@ const seenKey = (other) => "mm.seen." + me + "." + other;
 
 // ---------- auth screens ----------
 function chips(boxId, inputId) {
-  $(boxId).innerHTML = PRESETS.map((s) => `<button type="button" class="chip">${s}</button>`).join("");
+  $(boxId).innerHTML = (boxId === "lgChips" ? LOGIN_CHIPS : PRESETS).map((s) => `<button type="button" class="chip">${s}</button>`).join("");
   $(boxId).querySelectorAll("button").forEach((b) => b.onclick = () => { $(inputId).value = b.textContent; });
 }
 function showAuth(card) {
@@ -854,11 +855,10 @@ async function findPerson(q) {
       const id = parseId(q);
       if (!id) return toast("Use the form username@subdomain.");
       if (full(id) === me) return toast("That's you.");
-      if (isOfficial(full(id)) || !(await getUser(full(id)))) return toast("No account found with that username and subdomain.");
+      if (!(await getUser(full(id)))) return toast("No account found with that username and subdomain.");
       return openChat(full(id));
     }
-    if (q === OFFICIAL_SUB) return toast("There's no subdomain called \"" + q + "\".");
-    if (PRESETS.includes(q)) return askWho(q);
+    if (PRESETS.includes(q) || q === OFFICIAL_SUB) return askWho(q);
     const rec = await getSubdomain(q);
     if (rec && rec.visibility === "PRIVATE") {
       let members = [];
@@ -867,7 +867,7 @@ async function findPerson(q) {
         if (r.ok) members = (await r.json()).members || [];
       } catch (e) { /* fall back below */ }
       if (!members.length && rec.createdBy) members = [norm(rec.createdBy)];
-      members = members.filter((m) => m !== me && !isOfficial(m));
+      members = members.filter((m) => m !== me);
       if (members.length === 1) return openChat(members[0]);
       if (members.length > 1) {
         const pick = await dialog("Who do you want to message?",
@@ -880,7 +880,7 @@ async function findPerson(q) {
     if (rec) return askWho(q);
     // Not a subdomain: try it as a username search.
     const r = await fetch(API + "/search?q=" + encodeURIComponent(q));
-    const found = r.ok ? ((await r.json()).results || []).filter((x) => x !== me && !isOfficial(x)) : [];
+    const found = r.ok ? ((await r.json()).results || []).filter((x) => x !== me) : [];
     if (!found.length) return toast("No one found. Try username@subdomain.");
     const pick = await dialog("People found",
       found.slice(0, 20).map((m) => `<button class="pick" data-value="${esc(m)}">${esc(m)}</button>`).join(""), [{ label: "Cancel", value: null }]);

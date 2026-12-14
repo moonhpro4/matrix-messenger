@@ -230,7 +230,7 @@ class HomeActivity : AppCompatActivity() {
                     }
                 } else {
                     val found = withContext(Dispatchers.IO) { kv.searchAccounts(q) }
-                    found.filter { f -> f != currentUsername && !AuthService.isOfficialAccount(f) && chats.none { it.identity == f } }
+                    found.filter { f -> f != currentUsername && chats.none { it.identity == f } }
                         .forEach { extra.add(Row(it, "Tap to start chatting", 0, Row.Kind.NEW_PERSON)) }
                 }
             } catch (e: Exception) { /* offline: show local matches only */ }
