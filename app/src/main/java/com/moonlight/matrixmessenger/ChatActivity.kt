@@ -33,6 +33,15 @@ import kotlinx.coroutines.withContext
 class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
 
     private val RECORD_AUDIO_REQUEST_CODE = 501
+    private val DOCUMENT_TYPES = arrayOf(
+        "application/pdf", "text/*", "application/msword", "application/rtf", "application/epub+zip",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "application/vnd.ms-excel", "application/vnd.ms-powerpoint",
+        "application/vnd.oasis.opendocument.text", "application/vnd.oasis.opendocument.spreadsheet",
+        "application/vnd.oasis.opendocument.presentation"
+    )
 
     private val kv = CloudflareKvClient()
     private val messageService = MessageService(kv)
@@ -61,8 +70,21 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
     private var cancelled = false
     private val density by lazy { resources.displayMetrics.density }
 
-    private val pickFile = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) sendPickedFile(uri)
+    private val pickFiles = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        uris.forEach { sendPickedFile(it) }
+    }
+    private var cameraUri: Uri? = null
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
+        cameraUri?.let { if (ok) sendPickedFile(it, fromCamera = true) }
+    }
+    private val recordVideo = registerForActivityResult(ActivityResultContracts.CaptureVideo()) { ok ->
+        cameraUri?.let { if (ok) sendPickedFile(it, fromCamera = true) }
+    }
+    private var afterCameraPermission: (() -> Unit)? = null
+    private val cameraPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) afterCameraPermission?.invoke()
+        else Toast.makeText(this, "Matrix Messenger needs the camera for this", Toast.LENGTH_SHORT).show()
+        afterCameraPermission = null
     }
 
     private var lastPlayingId: String? = null
@@ -109,7 +131,8 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
         findViewById<View>(R.id.voiceCallButton).setOnClickListener { startCall(isVideo = false) }
         findViewById<View>(R.id.videoCallButton).setOnClickListener { startCall(isVideo = true) }
-        findViewById<View>(R.id.attachButton).setOnClickListener { pickFile.launch(arrayOf("*/*")) }
+        findViewById<View>(R.id.attachButton).setOnClickListener { showAttachMenu() }
+        cleanOldCameraFiles()
 
         bindHeader()
         Avatars.prefetch(otherUsername) { bindHeader(); adapter.notifyDataSetChanged() }
@@ -236,8 +259,162 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         }
     }
 
-    private fun sendPickedFile(uri: Uri) {
+    private fun showAttachMenu() {
+        val sheet = com.google.android.material.bottomsheet.BottomSheetDialog(this)
+        val view = layoutInflater.inflate(R.layout.sheet_attach, null)
+        fun item(id: Int, action: () -> Unit) = view.findViewById<View>(id).setOnClickListener { sheet.dismiss(); action() }
+        item(R.id.attachPicture) { pickFiles.launch(arrayOf("image/*")) }
+        item(R.id.attachCamera) { chooseCamera() }
+        item(R.id.attachDocument) { pickFiles.launch(DOCUMENT_TYPES) }
+        item(R.id.attachVideo) { pickFiles.launch(arrayOf("video/*")) }
+        item(R.id.attachFile) { pickFiles.launch(arrayOf("*/*")) }
+        item(R.id.attachContact) { shareContact() }
+        sheet.setContentView(view)
+        sheet.show()
+    }
+
+    private fun chooseCamera() {
+        AlertDialog.Builder(this)
+            .setItems(arrayOf("Take a photo", "Record a video")) { _, which ->
+                withCamera { openCamera(video = which == 1) }
+            }
+            .show()
+    }
+
+    private fun withCamera(action: () -> Unit) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            action()
+        } else {
+            afterCameraPermission = action
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
+
+    private fun cameraDir() = java.io.File(cacheDir, "camera").apply { mkdirs() }
+
+    private fun openCamera(video: Boolean) {
+        val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(java.util.Date())
+        val file = java.io.File(cameraDir(), if (video) "VID_$stamp.mp4" else "IMG_$stamp.jpg")
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", file)
+        cameraUri = uri
         try {
+            if (video) recordVideo.launch(uri) else takePhoto.launch(uri)
+        } catch (e: Exception) {
+            Toast.makeText(this, "No camera app found on this phone", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Photos and videos taken for a chat are copied when sent, so old ones can go.
+    private fun cleanOldCameraFiles() {
+        val dayAgo = System.currentTimeMillis() - 24 * 60 * 60 * 1000L
+        cameraDir().listFiles()?.filter { it.lastModified() < dayAgo }?.forEach { it.delete() }
+    }
+
+    // Share someone's contact: typed in, or picked from my list.
+    private fun shareContact() {
+        val field = EditText(this).apply {
+            hint = "name@subdomain, or a private subdomain"
+            isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+        }
+        val box = android.widget.FrameLayout(this).apply {
+            val pad = (20 * density).toInt()
+            setPadding(pad, (8 * density).toInt(), pad, 0)
+            addView(field)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Share a contact")
+            .setMessage("Who do you want to send to ${Avatars.displayName(otherUsername)}?")
+            .setView(box)
+            .setPositiveButton("Send") { _, _ -> findContactToShare(field.text.toString()) }
+            .setNeutralButton("Pick from my contacts") { _, _ -> pickContactToShare() }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun findContactToShare(query: String) {
+        lifecycleScope.launch {
+            val result = try {
+                withContext(Dispatchers.IO) { PeopleFinder(kv).resolve(query) }
+            } catch (e: Exception) {
+                Toast.makeText(this@ChatActivity, "Couldn't search - check your connection", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            when (result) {
+                is PeopleFinder.Result.Person -> sendContact(result.identity)
+                is PeopleFinder.Result.PrivateOwners -> {
+                    val people = result.people
+                    if (people.size == 1) sendContact(people[0])
+                    else AlertDialog.Builder(this@ChatActivity)
+                        .setTitle("Who on ${result.subdomain}?")
+                        .setItems(people.toTypedArray()) { _, which -> sendContact(people[which]) }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+                is PeopleFinder.Result.PublicSubdomain -> Toast.makeText(this@ChatActivity,
+                    "${result.subdomain} is public, so type their name too, like name@${result.subdomain}", Toast.LENGTH_LONG).show()
+                is PeopleFinder.Result.NotFound -> Toast.makeText(this@ChatActivity, result.message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    private fun pickContactToShare() {
+        lifecycleScope.launch {
+            val contacts = try {
+                withContext(Dispatchers.IO) { ContactService(kv).listContacts(currentUsername) }
+            } catch (e: Exception) { emptyList() }
+                .filter { it != Identity.parse(otherUsername)?.full() }
+            if (contacts.isEmpty()) {
+                Toast.makeText(this@ChatActivity, "You don't have any other contacts yet", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            AlertDialog.Builder(this@ChatActivity)
+                .setTitle("Share a contact")
+                .setItems(contacts.map { "${Avatars.displayName(it)}  ($it)" }.toTypedArray()) { _, which ->
+                    sendContact(contacts[which])
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
+    }
+
+    private fun sendContact(identity: String) {
+        val id = Identity.parse(identity)?.full() ?: identity
+        lifecycleScope.launch {
+            try {
+                val name = withContext(Dispatchers.IO) {
+                    try { ProfileService(kv).get(id)?.name } catch (e: Exception) { null }
+                }?.takeIf { it.isNotBlank() } ?: Identity.parse(id)?.username ?: id
+                val text = MessageContent.Contact(id, name).toMessageText()
+                withContext(Dispatchers.IO) { messageService.sendMessage(currentUsername, otherUsername, text) }
+                Toast.makeText(this@ChatActivity, "Invitation sent", Toast.LENGTH_SHORT).show()
+                lastSignature = ""
+                loadMessages()
+            } catch (e: Exception) {
+                Toast.makeText(this@ChatActivity, "Couldn't send - check your connection", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun openChatWith(identity: String) {
+        val id = Identity.parse(identity)?.full() ?: identity
+        if (id == Identity.parse(otherUsername)?.full()) {
+            list.scrollToPosition(adapter.itemCount - 1)
+            return
+        }
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { ContactService(kv).addContact(currentUsername, id) }
+            } catch (e: Exception) { /* they get added when a message is sent anyway */ }
+            startActivity(Intent(this@ChatActivity, ChatActivity::class.java).apply {
+                putExtra("username", currentUsername)
+                putExtra("otherUsername", id)
+            })
+        }
+    }
+
+    private fun sendPickedFile(uri: Uri, fromCamera: Boolean = false) {
+        if (!fromCamera) try {
             contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
         } catch (e: Exception) { /* not needed for a one-off copy */ }
         val (name, size) = FileService.describe(this, uri)
