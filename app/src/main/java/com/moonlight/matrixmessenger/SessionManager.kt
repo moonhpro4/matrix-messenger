@@ -24,6 +24,7 @@ object SessionManager {
     // Forget the saved login and go back to the start screen.
     fun logOut(activity: android.app.Activity) {
         VoicePlayer.stop()
+        HiddenMessages.reset()
         clearSession(activity)
         activity.startActivity(android.content.Intent(activity, LoginActivity::class.java).apply {
             flags = android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK

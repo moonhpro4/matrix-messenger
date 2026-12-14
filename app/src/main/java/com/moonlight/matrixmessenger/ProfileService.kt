@@ -20,7 +20,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 class ProfileService(private val kv: KvStore) {
 
-    data class Profile(val name: String, val avatar: Bitmap?, val avatarB64: String?)
+    data class Profile(val name: String, val avatar: Bitmap?, val avatarB64: String?, val about: String = "")
 
     private fun key(identity: String): String =
         "profile:" + (Identity.parse(identity)?.keyPrefix() ?: identity.trim().lowercase())
@@ -30,15 +30,17 @@ class ProfileService(private val kv: KvStore) {
         return try {
             val o = JSONObject(json)
             val b64 = o.optString("avatar", "").ifBlank { null }
-            Profile(o.optString("name", ""), b64?.let { decode(it) }, b64)
+            Profile(o.optString("name", ""), b64?.let { decode(it) }, b64, o.optString("about", ""))
         } catch (e: Exception) {
             null
         }
     }
 
-    fun save(identity: String, name: String, avatar: Bitmap?) {
+    fun save(identity: String, name: String, avatar: Bitmap?, about: String? = null) {
+        val keepAbout = about ?: try { kv.get(key(identity))?.let { JSONObject(it).optString("about", "") } } catch (e: Exception) { null } ?: ""
         val o = JSONObject()
             .put("name", name.trim())
+            .put("about", keepAbout.trim())
             .put("updatedAt", System.currentTimeMillis())
         if (avatar != null) o.put("avatar", encode(avatar))
         kv.put(key(identity), o.toString())

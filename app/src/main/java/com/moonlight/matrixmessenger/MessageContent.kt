@@ -43,7 +43,23 @@ sealed class MessageContent {
         const val GIF_PREFIX = "[[GIF:"
         const val STICKER_PREFIX = "[[STICKER:"
 
+        // A reply starts with [[REPLY:<message id>]] followed by the message itself.
+        const val REPLY_PREFIX = "[[REPLY:"
+        const val DELETED_MARKER = "[[DELETED]]"
+        const val DELETED_TEXT = "This message was deleted"
+
+        fun replyTo(text: String): String? =
+            if (text.startsWith(REPLY_PREFIX) && text.indexOf("]]") > REPLY_PREFIX.length)
+                text.substring(REPLY_PREFIX.length, text.indexOf("]]")) else null
+
+        fun withoutReply(text: String): String =
+            if (replyTo(text) != null) text.substring(text.indexOf("]]") + 2) else text
+
+        fun isDeleted(text: String) = text == DELETED_MARKER
+
         fun parse(text: String): MessageContent {
+            if (replyTo(text) != null) return parse(withoutReply(text))
+            if (isDeleted(text)) return Text(DELETED_TEXT)
             if (text.startsWith(LEGACY_VOICE_PREFIX)) {
                 return LegacyVoice(text.removePrefix(LEGACY_VOICE_PREFIX))
             }

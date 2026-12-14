@@ -36,6 +36,18 @@ class ChatAdapter(
     private val other: String
 ) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
+    // What the chat screen does when a message action is picked.
+    interface Actions {
+        fun reply(m: ChatMessage)
+        fun forward(m: ChatMessage)
+        fun edit(m: ChatMessage)
+        fun deleteForMe(m: ChatMessage)
+        fun deleteForEveryone(m: ChatMessage)
+        fun scrollTo(messageId: String)
+    }
+
+    var actions: Actions? = null
+
     private var items: List<ChatItem> = emptyList()
     private val timeFormat = SimpleDateFormat("HH:mm", Locale.getDefault())
 
@@ -50,7 +62,7 @@ class ChatAdapter(
         private const val T_FILE = 4
         private const val T_IMAGE = 5
 
-        fun buildItems(messages: List<ChatMessage>, sending: List<Outbox.Pending>): List<ChatItem> {
+        fun buildItems(messages: List<ChatMessage>, sending: List<Outbox.Pending>, hidden: Set<String> = emptySet()): List<ChatItem> {
             val out = ArrayList<ChatItem>()
             var lastDay = ""
             fun addDay(ts: Long) {
@@ -61,6 +73,7 @@ class ChatAdapter(
                 }
             }
             for (m in messages) {
+                if (m.id in hidden) continue
                 addDay(m.timestamp)
                 out.add(ChatItem.Msg(m, MessageContent.parse(m.text)))
             }
@@ -150,8 +163,9 @@ class ChatAdapter(
         bubble.requestLayout()
     }
 
-    private fun bindMeta(v: View, epochSec: Long, outgoing: Boolean, sending: Boolean = false) {
-        v.findViewById<TextView>(R.id.timeText).text = timeFormat.format(Date(epochSec * 1000))
+    private fun bindMeta(v: View, epochSec: Long, outgoing: Boolean, sending: Boolean = false, edited: Boolean = false) {
+        val time = timeFormat.format(Date(epochSec * 1000))
+        v.findViewById<TextView>(R.id.timeText).text = if (edited) "edited  $time" else time
         val tick = v.findViewById<ImageView>(R.id.tickIcon)
         tick.visibility = if (outgoing) View.VISIBLE else View.GONE
         tick.alpha = if (sending) 0.35f else 1f
@@ -193,13 +207,17 @@ class ChatAdapter(
         val m = item.message
         val outgoing = m.from == me
         placeBubble(v, outgoing)
-        bindMeta(v, m.timestamp, outgoing)
+        bindMeta(v, m.timestamp, outgoing, edited = m.edited)
         when (val c = item.content) {
             is MessageContent.Text -> {
+                val deleted = MessageContent.isDeleted(m.text)
                 v.findViewById<TextView>(R.id.messageText).apply {
-                    text = c.text
+                    text = if (deleted) "🚫 ${c.text}" else c.text
                     maxWidth = (context.resources.displayMetrics.widthPixels * 0.72).toInt()
+                    setTypeface(null, if (deleted) android.graphics.Typeface.ITALIC else android.graphics.Typeface.NORMAL)
+                    setTextColor(ContextCompat.getColor(context, if (deleted) R.color.wa_text_secondary else R.color.wa_text))
                 }
+                bindReplyQuote(v, m)
                 v.setOnLongClickListener { showMenu(item, null); true }
             }
             is MessageContent.Voice -> bindVoice(v, m, outgoing, c.fileId, c.durationMs, c.waveform, c.size)
@@ -207,6 +225,27 @@ class ChatAdapter(
             is MessageContent.File -> if (c.isAudio) bindAudioFile(v, m, outgoing, c) else bindFile(v, m, outgoing, c)
             is MessageContent.Image -> bindImage(v, m, outgoing, c)
         }
+    }
+
+    // The quoted message above a reply.
+    private fun bindReplyQuote(v: View, m: ChatMessage) {
+        val box = v.findViewById<View>(R.id.replyBox) ?: return
+        val targetId = MessageContent.replyTo(m.text)
+        if (targetId == null) {
+            box.visibility = View.GONE
+            box.setOnClickListener(null)
+            return
+        }
+        val original = items.firstNotNullOfOrNull { (it as? ChatItem.Msg)?.message?.takeIf { msg -> msg.id == targetId } }
+        box.visibility = View.VISIBLE
+        v.findViewById<TextView>(R.id.replyName).text = when {
+            original == null -> ""
+            original.from == me -> "You"
+            else -> otherName()
+        }
+        v.findViewById<TextView>(R.id.replyText).text =
+            if (original == null) "Original message not available" else MessageContent.preview(original.text)
+        box.setOnClickListener { actions?.scrollTo(targetId) }
     }
 
     private fun bindAvatars(v: View, outgoing: Boolean, playKey: String, listened: Boolean) {
@@ -501,13 +540,23 @@ class ChatAdapter(
     }
 
     private fun showMenu(item: ChatItem.Msg, file: File?) {
+        val m = item.message
+        val mine = m.from == me
+        val deleted = MessageContent.isDeleted(m.text)
         val options = ArrayList<Pair<String, () -> Unit>>()
+        if (!deleted) {
+            options.add("Reply" to { actions?.reply(m) })
+            options.add("Forward" to { actions?.forward(m) })
+        }
         when (val c = item.content) {
-            is MessageContent.Text -> options.add("Copy" to {
-                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("message", c.text))
-                Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
-            })
+            is MessageContent.Text -> if (!deleted) {
+                options.add("Copy" to {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("message", c.text))
+                    Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+                })
+                if (mine) options.add("Edit" to { actions?.edit(m) })
+            }
             is MessageContent.File -> if (file != null) {
                 options.add("Open with…" to { LocalMedia.open(context, file, c.mime) })
                 options.add("Delete from this phone" to { confirmDelete(c.fileId) })
@@ -520,9 +569,20 @@ class ChatAdapter(
             }
             is MessageContent.LegacyVoice -> {}
         }
-        if (options.isEmpty()) return
+        options.add("Delete" to { confirmDeleteMessage(m, mine && !deleted) })
         AlertDialog.Builder(context)
             .setItems(options.map { it.first }.toTypedArray()) { _, which -> options[which].second() }
+            .show()
+    }
+
+    private fun confirmDeleteMessage(m: ChatMessage, canDeleteForEveryone: Boolean) {
+        val choices = if (canDeleteForEveryone) arrayOf("Delete for me", "Delete for everyone") else arrayOf("Delete for me")
+        AlertDialog.Builder(context)
+            .setTitle("Delete message?")
+            .setItems(choices) { _, which ->
+                if (which == 0) actions?.deleteForMe(m) else actions?.deleteForEveryone(m)
+            }
+            .setNegativeButton("Cancel", null)
             .show()
     }
 

@@ -150,6 +150,21 @@
             android:textColorHint="#99FFFFFF"
             android:textSize="17sp" />
 
+        <EditText
+            android:id="@+id/aboutInput"
+            android:layout_width="match_parent"
+            android:layout_height="54dp"
+            android:layout_marginTop="12dp"
+            android:background="@drawable/bg_welcome_field"
+            android:hint="About (optional)"
+            android:inputType="textCapSentences"
+            android:maxLength="140"
+            android:paddingStart="16dp"
+            android:paddingEnd="16dp"
+            android:textColor="#FFFFFF"
+            android:textColorHint="#99FFFFFF"
+            android:textSize="17sp" />
+
         <TextView
             android:id="@+id/profileStatus"
             android:layout_width="wrap_content"
