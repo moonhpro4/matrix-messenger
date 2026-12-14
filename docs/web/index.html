@@ -164,6 +164,23 @@
   .adm-row .acts button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font-size: 12.5px; padding: 4px 8px; }
   .adm-row .acts button.danger { color: var(--danger); border-color: var(--danger); }
   .adm-more { display: block; margin: 10px auto; border: 0; background: none; color: var(--send); font-weight: 600; }
+  #callUi { position: fixed; inset: 0; z-index: 45; background: #1b1035; color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  #callUi video.remote { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #callUi video.local { position: absolute; right: 16px; top: 16px; width: 26vw; max-width: 220px; border-radius: 10px; background: #000; box-shadow: 0 4px 16px rgba(0,0,0,.5); z-index: 2; transform: scaleX(-1); }
+  #callUi .cinfo { position: relative; z-index: 2; text-align: center; margin-bottom: 40px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #callUi .cinfo img { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; margin-bottom: 14px; background: #DFE5E7; }
+  #callUi.has-video .cinfo { position: absolute; top: 16px; left: 16px; margin: 0; text-align: left; }
+  #callUi.has-video .cinfo img { display: none; }
+  #callUi .cname { font-size: 24px; font-weight: 500; }
+  #callUi .cstatus { opacity: .85; margin-top: 6px; }
+  #callUi .cbtns { position: absolute; bottom: 36px; left: 0; right: 0; display: flex; justify-content: center; gap: 22px; z-index: 2; }
+  #callUi .cbtns button { width: 62px; height: 62px; border-radius: 50%; border: 0; background: rgba(255,255,255,.18); color: #fff; display: grid; place-items: center; }
+  #callUi .cbtns button svg { width: 28px; height: 28px; fill: currentColor; }
+  #callUi .cbtns button.off { background: #fff; color: #333; }
+  #callUi .cbtns button.red { background: #E53935; }
+  #callUi .cbtns button.green { background: #2E7D32; }
+  #callUi .cbtns button:disabled { opacity: .35; }
+  #callUi .cbtns button.red svg { transform: rotate(135deg); }
   .gone { font-size: 13px; color: var(--dim); font-style: italic; }
   .progress { height: 3px; background: rgba(0,0,0,.1); border-radius: 2px; margin-top: 6px; overflow: hidden; }
   .progress b { display: block; height: 100%; background: var(--send); width: 0; }
@@ -215,6 +232,7 @@
   <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/></symbol>
   <symbol id="i-chat" viewBox="0 0 24 24"><path d="M19.005 3.175H4.674C3.642 3.175 3 3.789 3 4.821V21.02l3.544-3.514h12.461c1.033 0 2.064-1.06 2.064-2.093V4.821c-.001-1.032-1.032-1.646-2.064-1.646zm-4.989 9.869H7.041V11.1h6.975v1.944zm3-4H7.041V7.1h9.975v1.944z"/></symbol>
   <symbol id="i-gear" viewBox="0 0 24 24"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 00.12-.61l-1.92-3.32a.49.49 0 00-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.48.48 0 00-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.48.48 0 00-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 00-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6A3.6 3.6 0 1112 8.4a3.6 3.6 0 010 7.2z"/></symbol>
+  <symbol id="i-mic-off" viewBox="0 0 24 24"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4l1.4 1.4L7.8 11H20v2H7.8l5.6 5.6L12 20l-8-8 8-8z"/></symbol>
   <symbol id="i-user" viewBox="0 0 212 212"><path fill="#DFE5E7" d="M106 0C47.5 0 0 47.5 0 106s47.5 106 106 106 106-47.5 106-106S164.5 0 106 0z"/><path fill="#FFF" d="M173.6 164.9c-10.4-12.9-24.1-22.4-39.8-27.2 12.8-8.3 21.3-22.7 21.3-39.1 0-25.7-20.8-46.5-46.5-46.5S62.1 72.9 62.1 98.6c0 16.4 8.5 30.8 21.3 39.1-15.7 4.8-29.4 14.3-39.8 27.2 15.6 18.6 39 30.4 65 30.4s49.4-11.8 65-30.4z"/></symbol>
 </svg>
@@ -286,7 +304,7 @@
       <svg width="80" height="80" style="fill:var(--send)"><use href="#i-chat"/></svg>
       <h2>Matrix Messenger Web</h2>
       <p>Send and receive messages from your computer. Everything stays in sync with the Android app.</p>
-      <p><span class="soon">Coming soon</span><br>Voice and video calls on the web.</p>
+      <p><span class="soon">New</span><br>Voice and video calls are here on the web.</p>
     </div>
 
     <section id="chat" class="hidden">
@@ -792,7 +810,7 @@ function popupMenu(anchor, items) {
   setTimeout(() => document.addEventListener("click", () => m.remove(), { once: true }), 0);
 }
 function callsComingSoon() {
-  dialog("Calls are coming soon", '<span class="soon">Coming soon</span><p>Voice and video calls aren\'t on Matrix Messenger Web yet. For now, call from the Android app.</p>', [{ label: "OK", primary: true }]);
+  announceCalls(true);
 }
 function linkify(s) {
   return esc(s).replace(/\b(https?:\/\/[^\s<]+[^\s<.,;:!?)\]'"])/g, '<a href="$1" target="_blank" rel="noopener noreferrer">$1</a>');
@@ -949,6 +967,7 @@ async function startApp() {
   $("meName").title = me;
   loadProfile(me, true).catch(() => {});
   $("chats").innerHTML = '<div class="empty-list">Loading your chats…</div>';
+  announceCalls(false);
   await loadHidden();
   await refreshList();
   clearInterval(listTimer);
@@ -1603,9 +1622,376 @@ input.addEventListener("paste", async (e) => {
   } catch (err) { toast(err.message || "Couldn't send that."); }
 });
 
+// ---------- calls ----------
+// Same signaling as the Android app, through the server's key-value store:
+//   call:<callee>              the call itself (RINGING / ANSWERED / DECLINED / ENDED / MISSED)
+//   call-offer:<callee>        caller's SDP        call-answer:<caller>   callee's SDP
+//   call-ice:<to>:<from>       ICE candidates sent from <from> to <to>
+const ICE_SERVERS = [{ urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] }];
+let call = null;
+const seenCalls = new Set();
+const kvDel = (key) => fetch(API + "/kv/" + encodeURIComponent(key), { method: "DELETE" }).catch(() => {});
+const nowSec = () => Math.floor(Date.now() / 1000);
+const flagJson = (f) => `{"caller":${encStr(f.caller)},"callee":${encStr(f.callee)},"status":"${f.status}","startedAt":${f.startedAt},` +
+  `"answeredAt":${f.answeredAt == null ? "null" : f.answeredAt},"endedAt":${f.endedAt == null ? "null" : f.endedAt}}`;
+async function getFlag(callee) {
+  const j = await kvGet("call:" + callee);
+  if (!j) return null;
+  try {
+    const o = parseObj(j);
+    return { caller: o.caller, callee: o.callee, status: o.status, startedAt: Number(o.startedAt) || 0,
+      answeredAt: o.answeredAt == null ? null : Number(o.answeredAt), endedAt: o.endedAt == null ? null : Number(o.endedAt) };
+  } catch (e) { return null; }
+}
+async function setCallStatus(callee, status) {
+  const f = await getFlag(callee).catch(() => null);
+  if (!f) return;
+  f.status = status;
+  if (status === "ANSWERED") f.answeredAt = nowSec(); else f.endedAt = nowSec();
+  await kvPut("call:" + callee, flagJson(f)).catch(() => {});
+}
+
+// Call sounds: "normal" or "toy", like the app's call sounds theme.
+const callTheme = () => localStorage.getItem("mm.callSounds") === "toy" ? "toy" : "normal";
+function playSound(name, loop) {
+  const file = callTheme() === "toy" && (name === "calling_sound" || name === "ringtone") ? "toy_" + name : name;
+  const a = new Audio("sounds/" + file + ".mp3");
+  a.loop = !!loop;
+  a.play().catch(() => {});
+  return a;
+}
+function chooseCallSounds() {
+  dialog("Call sounds theme",
+    `<button class="pick" data-value="normal">${callTheme() === "normal" ? "✓ " : ""}Normal<br><small style="color:var(--dim)">The usual calling sound and ringtone</small></button>
+     <button class="pick" data-value="toy">${callTheme() === "toy" ? "✓ " : ""}Toy mode<br><small style="color:var(--dim)">Playful calling sound and ringtone</small></button>`,
+    [{ label: "Close", value: null }]).then((v) => {
+    if (!v) return;
+    localStorage.setItem("mm.callSounds", v);
+    const a = playSound("ringtone", false);
+    setTimeout(() => a.pause(), 4000);
+    toast("Call sounds: " + (v === "toy" ? "Toy mode" : "Normal"));
+  });
+}
+
+// The one-time "calls are here" pop-up.
+function announceCalls(force) {
+  if (!force && localStorage.getItem("mm.callsAnnounced")) return Promise.resolve();
+  localStorage.setItem("mm.callsAnnounced", "1");
+  return dialog("📞 Calls are officially here on the web!",
+    `<p>You can now make voice and video calls from Matrix Messenger Web, to people on the web or the Android app.</p>
+     <p><b>How it works:</b><br>1. Open a chat and tap the 📞 or 🎥 button.<br>2. Your browser asks to use your <b>microphone</b> (and <b>camera</b> for video). Tap <b>Allow</b>.<br>3. It rings, they pick up, and you're talking, just like a normal call.</p>
+     <p style="font-size:13px">If you blocked the camera or mic by mistake, click the 🔒 or camera icon in the address bar to allow it again.</p>`,
+    [{ label: "Got it", primary: true }]);
+}
+
+async function getMedia(video) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error("This browser can't make calls. Try Chrome, Edge, Firefox or Safari.");
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: video ? { width: { ideal: 1280 }, height: { ideal: 720 } } : false });
+  } catch (e) {
+    if (video) {
+      // No camera? Fall back to a voice call rather than failing.
+      try { const s = await navigator.mediaDevices.getUserMedia({ audio: true }); toast("No camera available, calling with voice only."); return s; } catch (x) { /* fall through */ }
+    }
+    throw new Error(e && e.name === "NotAllowedError"
+      ? "Matrix needs your microphone" + (video ? " and camera" : "") + " for calls. Allow it in your browser (the 🔒 icon in the address bar) and try again."
+      : "Couldn't use your microphone" + (video ? " or camera" : "") + ": " + (e.message || e.name));
+  }
+}
+
+function callScreen(peerId, status) {
+  document.getElementById("callUi")?.remove();
+  const o = document.createElement("div");
+  o.id = "callUi";
+  o.innerHTML = `<video class="remote" autoplay playsinline></video><video class="local hidden" autoplay playsinline muted></video>
+    <div class="cinfo"><img src="${avatarSrc(peerId)}" alt=""><div class="cname">${esc(displayName(peerId))}</div><div class="cstatus">${esc(status)}</div></div>
+    <div class="cbtns"></div>`;
+  document.body.appendChild(o);
+  return o;
+}
+const setCallStatusText = (t) => { const el = document.querySelector("#callUi .cstatus"); if (el) el.textContent = t; };
+function callButtons(list) {
+  const box = document.querySelector("#callUi .cbtns");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const b of list) {
+    const el = document.createElement("button");
+    el.className = b.cls || "";
+    el.title = b.title;
+    el.innerHTML = `<svg><use href="#${b.icon}"/></svg>`;
+    if (b.disabled) el.disabled = true;
+    el.onclick = b.onclick;
+    if (b.id) el.dataset.id = b.id;
+    box.appendChild(el);
+  }
+}
+function inCallButtons() {
+  const hasVideo = call && call.local && call.local.getVideoTracks().length > 0;
+  callButtons([
+    { id: "mute", icon: call && call.muted ? "i-mic-off" : "i-mic", title: "Mute", cls: call && call.muted ? "off" : "", onclick: toggleMute },
+    { id: "cam", icon: "i-video", title: hasVideo ? "Camera on/off" : "Start a video call to use the camera", cls: call && call.camOff ? "off" : "", disabled: !hasVideo, onclick: toggleCam },
+    { icon: "i-call", title: "Hang up", cls: "red", onclick: () => hangUp() },
+  ]);
+}
+function toggleMute() {
+  if (!call || !call.local) return;
+  call.muted = !call.muted;
+  call.local.getAudioTracks().forEach((t) => t.enabled = !call.muted);
+  inCallButtons();
+}
+function toggleCam() {
+  if (!call || !call.local) return;
+  call.camOff = !call.camOff;
+  call.local.getVideoTracks().forEach((t) => t.enabled = !call.camOff);
+  inCallButtons();
+}
+
+function newPeerConnection() {
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  const c = call;
+  // Our candidates go to the other side's list (read, add, write back - one at a time).
+  let iceChain = Promise.resolve();
+  pc.onicecandidate = (e) => {
+    if (!e.candidate || call !== c) return;
+    const item = JSON.stringify({ sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, candidate: e.candidate.candidate });
+    iceChain = iceChain.then(async () => {
+      const key = "call-ice:" + c.peer + ":" + me;
+      const cur = await kvGet(key).catch(() => null);
+      let list = [];
+      try { list = cur ? JSON.parse(cur).map((x) => JSON.stringify(x)) : []; } catch (x) { list = []; }
+      list.push(item);
+      await kvPut(key, "[" + list.join(",") + "]").catch(() => {});
+    });
+  };
+  pc.ontrack = (e) => {
+    const v = document.querySelector("#callUi video.remote");
+    if (!v) return;
+    if (!v.srcObject) v.srcObject = e.streams[0] || new MediaStream();
+    if (!e.streams[0]) v.srcObject.addTrack(e.track);
+    if (e.track.kind === "video") {
+      e.track.onunmute = () => document.getElementById("callUi")?.classList.add("has-video");
+    }
+    v.play().catch(() => {});
+  };
+  pc.onconnectionstatechange = () => {
+    if (call !== c) return;
+    if (pc.connectionState === "connected") connected();
+    if (pc.connectionState === "failed") endCall("Couldn't connect the call", true);
+    if (pc.connectionState === "disconnected") {
+      clearTimeout(c.dropTimer);
+      c.dropTimer = setTimeout(() => { if (call === c && pc.connectionState !== "connected") endCall("Connection lost", true); }, 10000);
+    }
+  };
+  return pc;
+}
+function connected() {
+  if (!call || call.connectedAt) return;
+  call.connectedAt = Date.now();
+  stopCallSound();
+  inCallButtons();
+  call.clock = setInterval(() => setCallStatusText(fmtDur(Date.now() - call.connectedAt)), 1000);
+}
+function stopCallSound() { if (call && call.sound) { call.sound.pause(); call.sound = null; } }
+function showLocal(stream) {
+  const v = document.querySelector("#callUi video.local");
+  if (!v || !stream.getVideoTracks().length) return;
+  v.srcObject = stream;
+  v.classList.remove("hidden");
+}
+
+// Polls the other side's ICE candidates.
+function pollIce() {
+  const c = call;
+  c.timers.push(setInterval(async () => {
+    if (call !== c || !c.pc || !c.pc.remoteDescription) return;
+    const j = await kvGet("call-ice:" + me + ":" + c.peer).catch(() => null);
+    if (!j) return;
+    let list = [];
+    try { list = JSON.parse(j); } catch (e) { return; }
+    for (const cand of list) {
+      const k = cand.candidate + "|" + cand.sdpMid;
+      if (c.seenIce.has(k)) continue;
+      c.seenIce.add(k);
+      c.pc.addIceCandidate({ candidate: cand.candidate, sdpMid: cand.sdpMid, sdpMLineIndex: Number(cand.sdpMLineIndex) }).catch(() => {});
+    }
+  }, 1500));
+}
+
+async function startCall(video) {
+  if (call) return toast("You're already in a call.");
+  if (!peer || blocked.includes(peer)) return;
+  await announceCalls(false);
+  const other = peer;
+  call = { peer: other, incoming: false, video, timers: [], seenIce: new Set() };
+  const c = call;
+  callScreen(other, "Getting your " + (video ? "camera and microphone" : "microphone") + "…");
+  callButtons([{ icon: "i-call", title: "Cancel", cls: "red", onclick: () => hangUp() }]);
+  try {
+    c.local = await getMedia(video);
+  } catch (e) {
+    endCall(null, false);
+    return dialog("Can't start the call", `<p>${esc(e.message)}</p>`, [{ label: "OK", primary: true }]);
+  }
+  if (call !== c) { c.local.getTracks().forEach((t) => t.stop()); return; }
+  showLocal(c.local);
+  inCallButtons();
+  setCallStatusText("Calling…");
+  c.sound = playSound("calling_sound", true);
+  try {
+    // Clear anything left from an old call between the two of us.
+    await Promise.all([kvDel("call-answer:" + me), kvDel("call-ice:" + me + ":" + other), kvDel("call-ice:" + other + ":" + me), kvDel("call-offer:" + other)]);
+    await kvPut("call:" + other, flagJson({ caller: me, callee: other, status: "RINGING", startedAt: nowSec() }));
+    c.pc = newPeerConnection();
+    c.local.getTracks().forEach((t) => c.pc.addTrack(t, c.local));
+    const offer = await c.pc.createOffer();
+    await c.pc.setLocalDescription(offer);
+    await kvPut("call-offer:" + other, offer.sdp);
+  } catch (e) {
+    return endCall("Couldn't start the call. Check your connection.", true);
+  }
+  pollIce();
+  // Their answer.
+  c.timers.push(setInterval(async () => {
+    if (call !== c || c.pc.remoteDescription) return;
+    const sdp = await kvGet("call-answer:" + me).catch(() => null);
+    if (sdp && call === c && !c.pc.remoteDescription) {
+      c.pc.setRemoteDescription({ type: "answer", sdp }).catch(() => {});
+      setCallStatusText("Connecting…");
+    }
+  }, 1500));
+  // Picked up, declined, or ended?
+  c.timers.push(setInterval(async () => {
+    if (call !== c) return;
+    const f = await getFlag(other).catch(() => null);
+    if (!f || f.caller !== me) return;
+    if (f.status === "ANSWERED" && !c.connectedAt) { stopCallSound(); setCallStatusText("Connecting…"); }
+    if (f.status === "DECLINED") endCall(displayName(other) + " declined the call", true);
+    if (f.status === "ENDED" || f.status === "MISSED") endCall("Call ended", true);
+  }, 2500));
+  // Nobody answered.
+  c.timers.push(setTimeout(() => {
+    if (call === c && !c.connectedAt && !c.pc.remoteDescription) {
+      setCallStatus(other, "MISSED");
+      endCall("No answer", true);
+    }
+  }, 45000));
+}
+
+// Someone calling us: checked every few seconds while we're logged in.
+async function checkIncoming() {
+  if (!me || call) return;
+  const f = await getFlag(me).catch(() => null);
+  if (!f || f.status !== "RINGING" || f.caller === me) return;
+  if (nowSec() - f.startedAt > 60) return;
+  const id = f.caller + ":" + f.startedAt;
+  if (seenCalls.has(id)) return;
+  seenCalls.add(id);
+  if (blocked.includes(f.caller)) return;
+  loadProfile(f.caller).catch(() => {});
+  call = { peer: f.caller, incoming: true, timers: [], seenIce: new Set(), flag: f };
+  const c = call;
+  callScreen(f.caller, "Incoming call…");
+  c.sound = playSound("ringtone", true);
+  callButtons([
+    { icon: "i-call", title: "Decline", cls: "red", onclick: () => declineCall() },
+    { icon: "i-call", title: "Answer with voice", cls: "green", onclick: () => answerCall(false) },
+    { icon: "i-video", title: "Answer with video", cls: "green", onclick: () => answerCall(true) },
+  ]);
+  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+    try { new Notification(displayName(f.caller) + " is calling", { body: "Matrix Messenger" }); } catch (e) { /* ignore */ }
+  }
+  // Caller gave up?
+  c.timers.push(setInterval(async () => {
+    if (call !== c || c.answered) return;
+    const now = await getFlag(me).catch(() => null);
+    if (!now || now.startedAt !== f.startedAt || now.status !== "RINGING" || nowSec() - f.startedAt > 60) endCall("Missed call", true);
+  }, 2500));
+}
+async function declineCall() {
+  if (!call || !call.incoming) return;
+  await setCallStatus(me, "DECLINED");
+  endCall(null, false);
+}
+async function answerCall(video) {
+  const c = call;
+  if (!c || !c.incoming || c.answered) return;
+  c.answered = true;
+  stopCallSound();
+  setCallStatusText("Connecting…");
+  try {
+    c.local = await getMedia(video);
+  } catch (e) {
+    await setCallStatus(me, "DECLINED");
+    endCall(null, false);
+    return dialog("Can't answer the call", `<p>${esc(e.message)}</p>`, [{ label: "OK", primary: true }]);
+  }
+  if (call !== c) { c.local.getTracks().forEach((t) => t.stop()); return; }
+  showLocal(c.local);
+  inCallButtons();
+  setCallStatus(me, "ANSWERED");
+  c.pc = newPeerConnection();
+  c.local.getTracks().forEach((t) => c.pc.addTrack(t, c.local));
+  pollIce();
+  // The caller's offer (and any new one, e.g. when they turn on video).
+  let lastOffer = "";
+  const answerOffer = async () => {
+    if (call !== c) return;
+    const sdp = await kvGet("call-offer:" + me).catch(() => null);
+    if (!sdp || sdp === lastOffer || call !== c) return;
+    if (c.pc.signalingState !== "stable" && c.pc.signalingState !== "have-remote-offer") return;
+    lastOffer = sdp;
+    try {
+      await c.pc.setRemoteDescription({ type: "offer", sdp });
+      const answer = await c.pc.createAnswer();
+      await c.pc.setLocalDescription(answer);
+      await kvPut("call-answer:" + c.peer, answer.sdp);
+    } catch (e) { lastOffer = ""; }
+  };
+  answerOffer();
+  c.timers.push(setInterval(answerOffer, 2000));
+  // Caller hung up?
+  c.timers.push(setInterval(async () => {
+    if (call !== c) return;
+    const f = await getFlag(me).catch(() => null);
+    if (f && f.startedAt === c.flag.startedAt && (f.status === "ENDED" || f.status === "MISSED")) endCall("Call ended", true);
+  }, 2500));
+}
+
+// Hang up: tell the other side, clean up the signaling keys.
+async function hangUp() {
+  const c = call;
+  if (!c) return;
+  const callee = c.incoming ? me : c.peer;
+  const caller = c.incoming ? c.peer : me;
+  endCall("Call ended", true);
+  await setCallStatus(callee, c.connectedAt || c.answered || c.incoming ? "ENDED" : "MISSED");
+  Promise.all([kvDel("call-offer:" + callee), kvDel("call-answer:" + caller), kvDel("call-ice:" + callee + ":" + caller), kvDel("call-ice:" + caller + ":" + callee)]);
+}
+function endCall(message, withSound) {
+  const c = call;
+  if (!c) return;
+  call = null;
+  c.timers.forEach((t) => { clearInterval(t); clearTimeout(t); });
+  clearInterval(c.clock);
+  clearTimeout(c.dropTimer);
+  if (c.sound) c.sound.pause();
+  if (c.pc) try { c.pc.close(); } catch (e) { /* ignore */ }
+  if (c.local) c.local.getTracks().forEach((t) => t.stop());
+  if (withSound) playSound("hang_up", false);
+  if (message) setCallStatusText(message);
+  const ui = document.getElementById("callUi");
+  if (ui) {
+    const b = ui.querySelector(".cbtns");
+    if (b) b.innerHTML = "";
+    setTimeout(() => ui.remove(), message ? 1500 : 0);
+  }
+}
+setInterval(checkIncoming, 3000);
+window.addEventListener("beforeunload", () => { if (call) hangUp(); });
+
 // ---------- menus ----------
-$("callBtn").onclick = callsComingSoon;
-$("videoBtn").onclick = callsComingSoon;
+$("callBtn").onclick = () => startCall(false);
+$("videoBtn").onclick = () => startCall(true);
 $("peerMenuBtn").onclick = (e) => {
   e.stopPropagation();
   const isBlocked = blocked.includes(peer);
@@ -1630,7 +2016,8 @@ $("meMenuBtn").onclick = (e) => {
   popupMenu(e.currentTarget, [
     ...(isOfficial(me) ? [["Admin panel", openAdmin]] : []),
     ["Edit profile", editProfile],
-    ["Calls (coming soon)", callsComingSoon],
+    ["Call sounds theme", chooseCallSounds],
+    ["How calls work", () => announceCalls(true)],
     ["Get the Android app", () => window.open("https://github.com/moonhpro4/matrix-messenger/releases", "_blank", "noopener")],
     ["Log out", logout],
   ]);

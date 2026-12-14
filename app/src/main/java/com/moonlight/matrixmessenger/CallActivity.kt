@@ -46,6 +46,8 @@ class CallActivity : AppCompatActivity() {
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private val seenRemoteIceCandidates = ConcurrentHashMap.newKeySet<String>()
     private var signalingActive = true
+    private var signalingStarted = false
+    private var markedAnswered = false
 
     // caller/callee, in the sense CallService's KV keys use
     private val callerUsername: String get() = if (isIncomingCall) otherUsername else currentUsername
@@ -83,6 +85,7 @@ class CallActivity : AppCompatActivity() {
             callStatusText.text = "$otherUsername is calling..."
             playRingtone()
             startAnswererSignaling()
+            pollForCallerHangUp()
         } else {
             callStatusText.text = "Calling $otherUsername..."
             playCallingSound()
@@ -139,6 +142,12 @@ class CallActivity : AppCompatActivity() {
                 runOnUiThread {
                     if (newState == PeerConnection.PeerConnectionState.CONNECTED) {
                         callStatusText.text = "Connected"
+                        stopAllCallSounds()
+                        // Tell the caller we picked up.
+                        if (isIncomingCall && !markedAnswered) {
+                            markedAnswered = true
+                            Thread { try { callService.answerCall(currentUsername) } catch (e: Exception) {} }.start()
+                        }
                     }
                 }
             }
@@ -175,6 +184,7 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun startCallerSignaling() {
+        signalingStarted = true
         val sdpConstraints = MediaConstraints()
         peerConnection.createOffer(object : SimpleSdpObserver() {
             override fun onCreateSuccess(desc: SessionDescription?) {
@@ -203,6 +213,7 @@ class CallActivity : AppCompatActivity() {
     }
 
     private fun startAnswererSignaling() {
+        signalingStarted = true
         Thread {
             var offer: String? = null
             while (signalingActive && offer == null) {
@@ -341,6 +352,30 @@ class CallActivity : AppCompatActivity() {
         callingSoundPlayer?.stop(); callingSoundPlayer?.release(); callingSoundPlayer = null
     }
 
+    // On an incoming call: notice when the caller hangs up or gives up.
+    private fun pollForCallerHangUp() {
+        val poll = object : Runnable {
+            override fun run() {
+                if (!signalingActive) return
+                Thread {
+                    val status = try { callService.checkCallStatus(currentUsername) } catch (e: Exception) { null }
+                    runOnUiThread {
+                        when (status?.status) {
+                            CallStatus.ENDED, CallStatus.MISSED, CallStatus.DECLINED -> {
+                                signalingActive = false
+                                playHangUpSound()
+                                callStatusText.text = "Call ended"
+                                handler.postDelayed({ finish() }, 1500)
+                            }
+                            else -> handler.postDelayed(this, 3000)
+                        }
+                    }
+                }.start()
+            }
+        }
+        handler.postDelayed(poll, 3000)
+    }
+
     private fun pollForCalleeResponse() {
         val pollRunnable = object : Runnable {
             override fun run() {
@@ -405,7 +440,8 @@ class CallActivity : AppCompatActivity() {
 
         // Adding a track after the initial offer/answer requires renegotiating -
         // re-running the signaling exchange so the other side receives this video.
-        if (::peerConnection.isInitialized) {
+        // (Only once a call is under way: at the start the first offer already includes it.)
+        if (::peerConnection.isInitialized && signalingStarted) {
             if (isIncomingCall) startAnswererSignaling() else startCallerSignaling()
         }
     }
@@ -438,7 +474,8 @@ class CallActivity : AppCompatActivity() {
 
     private fun hangUp() {
         signalingActive = false
-        callService.endCall(otherUsername)
+        // The call is stored under the callee, whichever side hangs up.
+        Thread { try { callService.endCall(calleeUsername) } catch (e: Exception) {} }.start()
         Thread { callService.clearSignaling(callerUsername, calleeUsername) }.start()
         playHangUpSound()
         disableCamera()
