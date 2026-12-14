@@ -166,7 +166,11 @@ class HomeActivity : AppCompatActivity() {
             val rows = withContext(Dispatchers.IO) {
                 contacts.map { contact ->
                     async {
-                        val msgs = try { messageService.getAllMessages(currentUsername, contact) } catch (e: Exception) { emptyList() }
+                        val msgs = try {
+                            HiddenMessages.load(currentUsername)
+                            val hidden = HiddenMessages.all()
+                            messageService.getAllMessages(currentUsername, contact).filter { it.id !in hidden }
+                        } catch (e: Exception) { emptyList() }
                         // Files are delivered straight away: start downloading
                         // anything new even before the chat is opened.
                         msgs.takeLast(20).filter { it.from != currentUsername }.forEach { m ->
@@ -316,6 +320,52 @@ class HomeActivity : AppCompatActivity() {
         }
     }
 
+    private fun openProfile(identity: String) {
+        startActivity(Intent(this, ProfileActivity::class.java).apply {
+            putExtra("username", currentUsername)
+            putExtra("otherUsername", identity)
+        })
+    }
+
+    // Holding someone's photo: see who they are, or remove them.
+    private fun contactMenu(identity: String) {
+        AlertDialog.Builder(this)
+            .setTitle(Avatars.displayName(identity))
+            .setItems(arrayOf("Info", "Delete contact")) { _, which ->
+                if (which == 0) showContactInfo(identity) else confirmDeleteContact(identity)
+            }
+            .show()
+    }
+
+    private fun showContactInfo(identity: String) {
+        val id = Identity.parse(identity)
+        AlertDialog.Builder(this)
+            .setTitle("Info")
+            .setMessage("Name: ${Avatars.displayName(identity)}\nUsername: ${id?.username ?: identity}\nSubdomain: ${id?.subdomain ?: "-"}")
+            .setPositiveButton("OK", null)
+            .setNeutralButton("View profile") { _, _ -> openProfile(identity) }
+            .show()
+    }
+
+    private fun confirmDeleteContact(identity: String) {
+        AlertDialog.Builder(this)
+            .setTitle("Delete ${Avatars.displayName(identity)}?")
+            .setMessage("They'll be removed from your contacts. If they message you again, they'll come back.")
+            .setPositiveButton("Delete") { _, _ ->
+                lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { contactService.removeContact(currentUsername, identity) }
+                        Toast.makeText(this@HomeActivity, "Deleted ${Avatars.displayName(identity)}", Toast.LENGTH_SHORT).show()
+                        loadChats()
+                    } catch (e: Exception) {
+                        Toast.makeText(this@HomeActivity, "Couldn't delete - check your connection", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
     private fun openChat(contactIdentity: String) {
         startActivity(Intent(this, ChatActivity::class.java).apply {
             putExtra("username", currentUsername)
@@ -373,6 +423,8 @@ class HomeActivity : AppCompatActivity() {
             val name = v.findViewById<TextView>(R.id.nameText)
             v.findViewById<TextView>(R.id.previewText).text = row.preview
             v.findViewById<TextView>(R.id.timeText).text = timeLabel(row.time)
+            avatar.setOnClickListener(null)
+            avatar.setOnLongClickListener(null)
             when (row.kind) {
                 Row.Kind.CHAT, Row.Kind.NEW_PERSON -> {
                     Avatars.load(avatar, row.identity)
@@ -382,6 +434,8 @@ class HomeActivity : AppCompatActivity() {
                     }
                     name.text = Avatars.displayName(row.identity) + badge
                     v.setOnClickListener { if (row.kind == Row.Kind.CHAT) openChat(row.identity) else openOrAdd(row.identity) }
+                    avatar.setOnClickListener { openProfile(row.identity) }
+                    if (row.kind == Row.Kind.CHAT) avatar.setOnLongClickListener { contactMenu(row.identity); true }
                 }
                 Row.Kind.PUBLIC_SUBDOMAIN -> {
                     avatar.setImageResource(R.drawable.avatar_placeholder)

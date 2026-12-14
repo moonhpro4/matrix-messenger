@@ -71,6 +71,7 @@ class WelcomeActivity : AppCompatActivity() {
             val p = withContext(Dispatchers.IO) { try { profiles.get(identity) } catch (e: Exception) { null } }
             if (p != null) {
                 if (p.name.isNotBlank()) nameInput.setText(p.name)
+                findViewById<EditText>(R.id.aboutInput).setText(p.about)
                 existingAvatar = p.avatar
                 if (pickedAvatar == null && p.avatar != null) {
                     findViewById<ImageView>(R.id.avatarPreview).setImageBitmap(p.avatar)
@@ -106,6 +107,7 @@ class WelcomeActivity : AppCompatActivity() {
 
     private fun saveProfile() {
         val name = findViewById<EditText>(R.id.displayNameInput).text.toString().trim()
+        val about = findViewById<EditText>(R.id.aboutInput).text.toString().trim()
         val status = findViewById<TextView>(R.id.profileStatus)
         val done = findViewById<Button>(R.id.profileDone)
         if (name.isBlank()) {
@@ -116,7 +118,7 @@ class WelcomeActivity : AppCompatActivity() {
         done.text = "Saving…"
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { profiles.save(identity, name, pickedAvatar ?: existingAvatar) }
+                withContext(Dispatchers.IO) { profiles.save(identity, name, pickedAvatar ?: existingAvatar, about) }
                 goHome()
             } catch (e: Exception) {
                 status.text = "Couldn't save - check your connection."

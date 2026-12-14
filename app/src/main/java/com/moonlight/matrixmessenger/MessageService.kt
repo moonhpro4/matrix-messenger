@@ -8,10 +8,12 @@ data class ChatMessage(
     val id: String,
     val from: String, // full identity, e.g. "waseem@matrix.fun"
     val text: String,
-    val timestamp: Long
+    val timestamp: Long,
+    val edited: Boolean = false
 ) {
     fun toJson(): String {
-        return """{"id":"${esc(id)}","from":"${esc(from)}","text":"${esc(text)}","timestamp":$timestamp}"""
+        val editedPart = if (edited) ",\"edited\":true" else ""
+        return """{"id":"${esc(id)}","from":"${esc(from)}","text":"${esc(text)}","timestamp":$timestamp$editedPart}"""
     }
 
     companion object {
@@ -21,7 +23,8 @@ data class ChatMessage(
                 id = map["id"] as String,
                 from = map["from"] as String,
                 text = map["text"] as String,
-                timestamp = (map["timestamp"] as String).toLong()
+                timestamp = (map["timestamp"] as String).toLong(),
+                edited = (map["edited"] as String?) == "true"
             )
         }
 
@@ -82,6 +85,22 @@ class MessageService(private val kv: KvStore) {
 
     fun replaceConversation(userA: String, userB: String, messages: List<ChatMessage>) {
         kv.put(conversationKey(userA, userB), encodeMessages(messages))
+    }
+
+    // Changes the text of one of your own messages.
+    fun editMessage(me: String, other: String, id: String, newText: String): Boolean {
+        val all = getAllMessages(me, other)
+        val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return false
+        replaceConversation(me, other, all.map { if (it === target) it.copy(text = newText, edited = true) else it })
+        return true
+    }
+
+    // Removes the content of one of your own messages for both people.
+    fun deleteForEveryone(me: String, other: String, id: String): ChatMessage? {
+        val all = getAllMessages(me, other)
+        val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return null
+        replaceConversation(me, other, all.map { if (it === target) it.copy(text = MessageContent.DELETED_MARKER, edited = false) else it })
+        return target
     }
 
     fun getNewMessages(userA: String, userB: String, sinceTimestamp: Long): List<ChatMessage> {

@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-class ChatActivity : AppCompatActivity() {
+class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
 
     private val RECORD_AUDIO_REQUEST_CODE = 501
 
@@ -45,6 +45,7 @@ class ChatActivity : AppCompatActivity() {
     private lateinit var adapter: ChatAdapter
     private lateinit var list: RecyclerView
     private lateinit var input: EditText
+    private var replyingTo: ChatMessage? = null
     private lateinit var micButton: ImageButton
 
     private var messages: List<ChatMessage> = emptyList()
@@ -87,7 +88,23 @@ class ChatActivity : AppCompatActivity() {
         list.layoutManager = LinearLayoutManager(this).apply { stackFromEnd = true }
         list.itemAnimator = null
         adapter = ChatAdapter(this, currentUsername, otherUsername)
+        adapter.actions = this
         list.adapter = adapter
+
+        val openProfile = View.OnClickListener {
+            startActivity(Intent(this, ProfileActivity::class.java).apply {
+                putExtra("username", currentUsername)
+                putExtra("otherUsername", otherUsername)
+                putExtra("fromChat", true)
+            })
+        }
+        findViewById<View>(R.id.contactAvatar).setOnClickListener(openProfile)
+        findViewById<View>(R.id.contactNameText).setOnClickListener(openProfile)
+        findViewById<View>(R.id.replyBarClose).setOnClickListener { setReply(null) }
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) { HiddenMessages.load(currentUsername) }
+            rebuild()
+        }
 
         findViewById<View>(R.id.backButton).setOnClickListener { finish() }
         findViewById<View>(R.id.voiceCallButton).setOnClickListener { startCall(isVideo = false) }
@@ -192,7 +209,7 @@ class ChatActivity : AppCompatActivity() {
     private fun rebuild() {
         if (!::adapter.isInitialized) return
         val atBottom = !list.canScrollVertically(1)
-        adapter.submit(ChatAdapter.buildItems(messages, Outbox.forChat(currentUsername, otherUsername)))
+        adapter.submit(ChatAdapter.buildItems(messages, Outbox.forChat(currentUsername, otherUsername), HiddenMessages.all()))
         if (atBottom || adapter.itemCount <= 1) list.scrollToPosition(adapter.itemCount - 1)
     }
 
@@ -204,9 +221,12 @@ class ChatActivity : AppCompatActivity() {
     }
 
     private fun sendText(text: String) {
+        val replyTo = replyingTo
+        setReply(null)
+        val full = if (replyTo != null) "${MessageContent.REPLY_PREFIX}${replyTo.id}]]$text" else text
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) { messageService.sendMessage(currentUsername, otherUsername, text) }
+                withContext(Dispatchers.IO) { messageService.sendMessage(currentUsername, otherUsername, full) }
                 lastSignature = ""
                 loadMessages()
             } catch (e: Exception) {
@@ -269,6 +289,121 @@ class ChatActivity : AppCompatActivity() {
             }
             .setOnDismissListener { if (!sent) file.delete() }
             .show()
+    }
+
+    // ---- message actions (long-press menu) ----
+
+    private fun setReply(m: ChatMessage?) {
+        replyingTo = m
+        val bar = findViewById<View>(R.id.replyBar)
+        if (m == null) {
+            bar.visibility = View.GONE
+            return
+        }
+        findViewById<TextView>(R.id.replyBarName).text = if (m.from == currentUsername) "You" else Avatars.displayName(otherUsername)
+        findViewById<TextView>(R.id.replyBarText).text = MessageContent.preview(m.text)
+        bar.visibility = View.VISIBLE
+        input.requestFocus()
+        (getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager)
+            .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    override fun reply(m: ChatMessage) = setReply(m)
+
+    override fun scrollTo(messageId: String) {
+        val pos = adapter.positionOf(messageId)
+        if (pos >= 0) list.smoothScrollToPosition(pos)
+        else Toast.makeText(this, "That message isn't here any more", Toast.LENGTH_SHORT).show()
+    }
+
+    override fun edit(m: ChatMessage) {
+        val field = EditText(this).apply {
+            setText(MessageContent.withoutReply(m.text))
+            setSelection(text.length)
+        }
+        val pad = (20 * resources.displayMetrics.density).toInt()
+        val box = android.widget.FrameLayout(this).apply { setPadding(pad, pad / 2, pad, 0); addView(field) }
+        AlertDialog.Builder(this)
+            .setTitle("Edit message")
+            .setView(box)
+            .setPositiveButton("Save") { _, _ ->
+                val newBody = field.text.toString().trim()
+                if (newBody.isEmpty() || newBody == MessageContent.withoutReply(m.text)) return@setPositiveButton
+                val reply = MessageContent.replyTo(m.text)
+                val newText = if (reply != null) "${MessageContent.REPLY_PREFIX}$reply]]$newBody" else newBody
+                lifecycleScope.launch {
+                    val ok = try {
+                        withContext(Dispatchers.IO) { messageService.editMessage(currentUsername, otherUsername, m.id, newText) }
+                    } catch (e: Exception) { false }
+                    if (!ok) Toast.makeText(this@ChatActivity, "Couldn't edit - check your connection", Toast.LENGTH_SHORT).show()
+                    lastSignature = ""
+                    loadMessages()
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    override fun deleteForMe(m: ChatMessage) {
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { HiddenMessages.hide(currentUsername, m.id) }
+                rebuild()
+            } catch (e: Exception) {
+                Toast.makeText(this@ChatActivity, "Couldn't delete - check your connection", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun deleteForEveryone(m: ChatMessage) {
+        lifecycleScope.launch {
+            try {
+                val removed = withContext(Dispatchers.IO) { messageService.deleteForEveryone(currentUsername, otherUsername, m.id) }
+                // A file still waiting on the server shouldn't be delivered any more.
+                val fileId = when (val c = removed?.let { MessageContent.parse(it.text) }) {
+                    is MessageContent.Voice -> c.fileId
+                    is MessageContent.File -> c.fileId
+                    is MessageContent.Image -> c.fileId
+                    else -> null
+                }
+                if (fileId != null) withContext(Dispatchers.IO) { FileService.delete(fileId) }
+                lastSignature = ""
+                loadMessages()
+            } catch (e: Exception) {
+                Toast.makeText(this@ChatActivity, "Couldn't delete - check your connection", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    override fun forward(m: ChatMessage) {
+        lifecycleScope.launch {
+            val contacts = try {
+                withContext(Dispatchers.IO) { ContactService(kv).listContacts(currentUsername) }
+            } catch (e: Exception) { emptyList() }
+            if (contacts.isEmpty()) {
+                Toast.makeText(this@ChatActivity, "You don't have any contacts to forward to yet", Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            AlertDialog.Builder(this@ChatActivity)
+                .setTitle("Forward to…")
+                .setItems(contacts.map { "${Avatars.displayName(it)}  ($it)" }.toTypedArray()) { _, which ->
+                    val to = contacts[which]
+                    Toast.makeText(this@ChatActivity, "Forwarding…", Toast.LENGTH_SHORT).show()
+                    lifecycleScope.launch {
+                        try {
+                            withContext(Dispatchers.IO) { Forwarder.forward(applicationContext, currentUsername, to, m) }
+                            Toast.makeText(this@ChatActivity, "Forwarded to ${Avatars.displayName(to)}", Toast.LENGTH_SHORT).show()
+                            if (to == otherUsername) { lastSignature = ""; loadMessages() }
+                        } catch (e: Forwarder.NotOnPhoneException) {
+                            Toast.makeText(this@ChatActivity, e.message, Toast.LENGTH_LONG).show()
+                        } catch (e: Exception) {
+                            Toast.makeText(this@ChatActivity, "Couldn't forward - check your connection", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        }
     }
 
     private fun startCall(isVideo: Boolean) {

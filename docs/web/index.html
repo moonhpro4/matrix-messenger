@@ -90,6 +90,10 @@
   .m.first.out .bub { border-top-right-radius: 0; }
   .txt { white-space: pre-wrap; line-height: 1.4; }
   .txt a { color: #027EB5; }
+  .txt.deleted { color: var(--dim); font-style: italic; }
+  .quote { background: rgba(51,102,204,.1); border-left: 4px solid var(--send); border-radius: 6px; padding: 4px 8px; margin-bottom: 4px; cursor: pointer; display: flex; flex-direction: column; font-size: 13px; }
+  .quote b { color: var(--send); font-weight: 600; }
+  .quote span { color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 320px; }
   .meta { float: right; font-size: 11px; color: var(--dim); margin: 6px 0 -4px 10px; display: flex; align-items: center; gap: 3px; }
   .meta.below { float: none; justify-content: flex-end; margin: 2px 0 -2px; }
   .bub.sticker { background: none !important; box-shadow: none; padding: 0; }
@@ -331,7 +335,7 @@ function decodeMessages(json) {
     if (depth === 0 && c === "}") {
       try {
         const o = parseObj(sb);
-        list.push({ id: o.id, from: o.from, text: o.text || "", timestamp: Number(o.timestamp) || 0 });
+        list.push({ id: o.id, from: o.from, text: o.text || "", timestamp: Number(o.timestamp) || 0, edited: o.edited === "true" });
       } catch (e) { /* skip a broken entry */ }
       sb = "";
     }
@@ -339,7 +343,7 @@ function decodeMessages(json) {
   return list;
 }
 const encodeMessages = (list) => "[" + list.map((m) =>
-  `{"id":${encStr(m.id)},"from":${encStr(m.from)},"text":${encStr(m.text)},"timestamp":${m.timestamp}}`).join(",") + "]";
+  `{"id":${encStr(m.id)},"from":${encStr(m.from)},"text":${encStr(m.text)},"timestamp":${m.timestamp}${m.edited ? ',"edited":true' : ""}}`).join(",") + "]";
 
 function decodeArray(json) {
   const t = json.trim().replace(/^\[/, "").replace(/\]$/, "").trim();
@@ -491,6 +495,10 @@ const badge = (identity) => {
 
 // ---------- messages ----------
 async function getMessages(a, b) { const j = await kvGet(convKey(a, b)); return j ? decodeMessages(j) : []; }
+let hiddenIds = new Set();
+async function loadHidden() {
+  try { hiddenIds = new Set(JSON.parse((await kvGet("hidden:" + prefixOf(me))) || "[]")); } catch (e) { hiddenIds = new Set(); }
+}
 function newId() {
   const b = crypto.getRandomValues(new Uint8Array(12));
   return b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -512,7 +520,15 @@ async function sendMessage(from, to, text) {
 }
 
 // Same markers the app uses inside message text.
+const DELETED_MARKER = "[[DELETED]]";
+function replyTo(text) {
+  const end = text.indexOf("]]");
+  return text.startsWith("[[REPLY:") && end > 8 ? text.slice(8, end) : null;
+}
+const withoutReply = (text) => replyTo(text) !== null ? text.slice(text.indexOf("]]") + 2) : text;
 function parseContent(text) {
+  if (replyTo(text) !== null) return parseContent(withoutReply(text));
+  if (text === DELETED_MARKER) return { type: "text", text: "This message was deleted", deleted: true };
   if (text.startsWith("[[VOICE_MP3_B64]]")) return { type: "legacyVoice", audio: text.slice(17) };
   const inner = (pre) => text.startsWith(pre) && text.endsWith("]]") ? text.slice(pre.length, -2).split("|") : null;
   let p = inner("[[VOICE:");
@@ -761,7 +777,9 @@ function squareJpeg(file, px) {
   });
 }
 async function saveProfile(name, avatar) {
-  const o = { name: name.trim(), updatedAt: Date.now() };
+  let old = {};
+  try { old = JSON.parse((await kvGet("profile:" + prefixOf(me))) || "{}"); } catch (e) { old = {}; }
+  const o = { name: name.trim(), about: old.about || "", updatedAt: Date.now() };
   if (avatar) o.avatar = avatar;
   await kvPut("profile:" + prefixOf(me), JSON.stringify(o));
   profiles.delete(me);
@@ -788,6 +806,7 @@ async function startApp() {
     $("meAv").src = avatarSrc(me);
   });
   $("chats").innerHTML = '<div class="empty-list">Loading your chats…</div>';
+  await loadHidden();
   await refreshList();
   clearInterval(listTimer);
   listTimer = setInterval(refreshList, 12000);
@@ -804,7 +823,7 @@ async function refreshList() {
     blocked = bl;
     const rows = await Promise.all(contacts.map(async (c) => {
       let msgs = [];
-      try { msgs = await getMessages(me, c); } catch (e) { /* show the contact anyway */ }
+      try { msgs = (await getMessages(me, c)).filter((m) => !hiddenIds.has(m.id)); } catch (e) { /* show the contact anyway */ }
       loadProfile(c).then(() => drawList()).catch(() => {});
       const seen = Number(localStorage.getItem(seenKey(c)) || 0);
       const unread = msgs.filter((m) => m.from !== me && m.timestamp > seen).length;
@@ -942,7 +961,7 @@ async function refreshChat(first) {
   chatBusy = true;
   const id = peer;
   try {
-    const msgs = await getMessages(me, id);
+    const msgs = (await getMessages(me, id)).filter((m) => !hiddenIds.has(m.id));
     if (peer !== id) return;
     const last = msgs[msgs.length - 1];
     if (last) localStorage.setItem(seenKey(id), String(last.timestamp));
@@ -987,7 +1006,14 @@ function drawMessages() {
   wireMessages();
 }
 const extOf = (name) => (name.includes(".") ? name.split(".").pop() : "file").slice(0, 4);
-const metaHtml = (m, below) => `<span class="meta${below ? " below" : ""}">${timeOf(m.timestamp)}</span>`;
+const metaHtml = (m, below) => `<span class="meta${below ? " below" : ""}">${m.edited ? "edited " : ""}${timeOf(m.timestamp)}</span>`;
+function quoteHtml(m) {
+  const id = replyTo(m.text);
+  if (id === null) return "";
+  const orig = shown.find((x) => x.id === id);
+  const who = !orig ? "" : orig.from === me ? "You" : displayName(peer);
+  return `<div class="quote" data-goto="${esc(id)}"><b>${esc(who)}</b><span>${esc(orig ? preview(orig.text) : "Original message not available")}</span></div>`;
+}
 const goneText = (out) => out
   ? "This file is no longer on the server. Your phone still has its copy."
   : `This file is no longer available. Please ask ${esc(displayName(peer))} to resend it.`;
@@ -996,7 +1022,8 @@ function bubble(m, out) {
   const c = parseContent(m.text);
   switch (c.type) {
     case "text":
-      return `<div class="bub"><span class="txt">${linkify(c.text)}</span>${metaHtml(m)}</div>`;
+      if (c.deleted) return `<div class="bub"><span class="txt deleted">🚫 ${esc(c.text)}</span>${metaHtml(m)}</div>`;
+      return `<div class="bub">${quoteHtml(m)}<span class="txt">${linkify(c.text)}</span>${metaHtml(m)}</div>`;
     case "voice":
     case "legacyVoice": {
       const bars = waveBars(c.type === "voice" ? c.wave : "", m.id);
@@ -1046,6 +1073,10 @@ function waveBars(encoded, seed) {
 
 function wireMessages() {
   const box = $("msgs");
+  box.querySelectorAll(".quote").forEach((q) => q.onclick = () => {
+    const target = box.querySelector(`.m[data-id="${CSS.escape(q.dataset.goto)}"]`);
+    if (target) target.scrollIntoView({ behavior: "smooth", block: "center" });
+  });
   box.querySelectorAll(".bub img[loading]").forEach((img) => {
     img.onerror = () => { img.classList.add("hidden"); img.parentElement.classList.remove("sticker"); showGone(img.parentElement.querySelector(".gone"), !!img.closest(".m.out")); };
   });
