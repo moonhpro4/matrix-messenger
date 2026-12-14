@@ -1,0 +1,64 @@
+{
+  "name": "matrix-messenger-desktop",
+  "productName": "Matrix Messenger",
+  "version": "3.0.0",
+  "description": "Matrix Messenger for Windows and Mac",
+  "main": "main.js",
+  "author": "moonhpro4",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "copy-web": "node -e \"require('fs').cpSync('../docs/web', 'app', { recursive: true })\"",
+    "start": "npm run copy-web && electron .",
+    "dist:win": "npm run copy-web && electron-builder --win --publish never",
+    "dist:mac": "npm run copy-web && electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "com.moonlight.matrixmessenger.desktop",
+    "productName": "Matrix Messenger",
+    "copyright": "Matrix Messenger",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "app/**", "build/icon.png"],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowElevation": true,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Matrix Messenger",
+      "runAfterFinish": true,
+      "license": "build/license.txt",
+      "artifactName": "Matrix-Messenger-Setup-${version}.${ext}"
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["universal"] },
+        { "target": "pkg", "arch": ["universal"] }
+      ],
+      "category": "public.app-category.social-networking",
+      "icon": "build/icon.png",
+      "identity": null,
+      "hardenedRuntime": false,
+      "extendInfo": {
+        "NSCameraUsageDescription": "Matrix Messenger uses your camera for video calls.",
+        "NSMicrophoneUsageDescription": "Matrix Messenger uses your microphone for calls and voice messages."
+      }
+    },
+    "dmg": { "artifactName": "Matrix-Messenger-${version}-mac.${ext}" },
+    "pkg": {
+      "artifactName": "Matrix-Messenger-${version}-mac-installer.${ext}",
+      "license": "build/license.txt",
+      "allowAnywhere": false,
+      "isRelocatable": false
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  }
+}
