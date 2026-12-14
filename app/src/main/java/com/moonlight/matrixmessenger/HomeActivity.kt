@@ -159,6 +159,8 @@ class HomeActivity : AppCompatActivity() {
     }
 
     private suspend fun loadChats() {
+        FileResend.handleRequests(this, currentUsername)
+        FileResend.refresh()
         try {
             val contacts = withContext(Dispatchers.IO) { contactService.listContacts(currentUsername) }
             val rows = withContext(Dispatchers.IO) {
@@ -169,10 +171,10 @@ class HomeActivity : AppCompatActivity() {
                         // anything new even before the chat is opened.
                         msgs.takeLast(20).filter { it.from != currentUsername }.forEach { m ->
                             when (val c = MessageContent.parse(m.text)) {
-                                is MessageContent.Voice -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, "voice.m4a", c.size)
-                                is MessageContent.File -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, c.name, c.size)
+                                is MessageContent.Voice -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, "voice.m4a", c.size, currentUsername, contact)
+                                is MessageContent.File -> LocalMedia.autoDownload(this@HomeActivity, c.fileId, c.name, c.size, currentUsername, contact)
                                 is MessageContent.Image -> LocalMedia.autoDownload(this@HomeActivity, c.fileId,
-                                    "image." + (if (c.mime.contains("gif")) "gif" else c.mime.substringAfter("/", "png")), c.size)
+                                    "image." + (if (c.mime.contains("gif")) "gif" else c.mime.substringAfter("/", "png")), c.size, currentUsername, contact)
                                 else -> {}
                             }
                         }

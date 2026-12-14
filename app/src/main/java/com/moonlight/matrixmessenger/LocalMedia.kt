@@ -108,9 +108,12 @@ object LocalMedia {
     fun newTempFile(context: Context, suffix: String): File =
         File.createTempFile("outgoing", suffix, dir(context))
 
-    fun autoDownload(context: Context, fileId: String, name: String, size: Long) {
+    // me/sender let a file that's gone from the server be asked for again.
+    fun autoDownload(context: Context, fileId: String, name: String, size: Long, me: String? = null, sender: String? = null) {
         val app = context.applicationContext
-        if (state(app, fileId) != State.WAITING) return
+        val current = state(app, fileId)
+        if (current == State.UNAVAILABLE && me != null && sender != null) FileResend.request(me, sender, fileId)
+        if (current != State.WAITING) return
         if ((failedAttempts[fileId] ?: 0) >= 3) return
         downloading[fileId] = 0f
         notifyChanged()
@@ -127,6 +130,7 @@ object LocalMedia {
                 try { FileService.ack(fileId) } catch (e: Exception) { /* server will expire it anyway */ }
             } catch (e: FileService.FileGoneException) {
                 addToSet(app, KEY_GONE, fileId)
+                if (me != null && sender != null) FileResend.request(me, sender, fileId)
             } catch (e: Exception) {
                 failedAttempts[fileId] = (failedAttempts[fileId] ?: 0) + 1
                 delay(5000) // allow a retry on a later refresh

@@ -118,6 +118,7 @@ class ChatActivity : AppCompatActivity() {
         super.onResume()
         VoicePlayer.addListener(playerListener)
         LocalMedia.listener = { refreshVisible() }
+        FileResend.listener = { refreshVisible() }
         Outbox.listener = { rebuild() }
         rebuild()
     }
@@ -162,6 +163,8 @@ class ChatActivity : AppCompatActivity() {
             override fun run() {
                 if (!pollingActive) return
                 loadMessages()
+                FileResend.handleRequests(this@ChatActivity, currentUsername)
+                FileResend.refresh()
                 handler.postDelayed(this, 3000)
             }
         }
@@ -174,7 +177,8 @@ class ChatActivity : AppCompatActivity() {
                 val fresh = withContext(Dispatchers.IO) {
                     messageService.getAllMessages(currentUsername, otherUsername)
                 }
-                val signature = "${fresh.size}:${fresh.lastOrNull()?.id}"
+                // Include the texts: a resent file changes an existing message.
+                val signature = "${fresh.size}:${fresh.lastOrNull()?.id}:${fresh.fold(0) { h, m -> 31 * h + m.text.hashCode() }}"
                 if (signature == lastSignature) return@launch
                 lastSignature = signature
                 messages = fresh
@@ -544,6 +548,7 @@ class ChatActivity : AppCompatActivity() {
         if (VoicePlayer.currentId == DRAFT_ID) VoicePlayer.stop()
         if (recorder.isRecording) recorder.cancel()
         if (LocalMedia.listener != null) LocalMedia.listener = null
+        FileResend.listener = null
         Outbox.listener = null
         // Voice notes keep playing after leaving the chat; Home shows a player bar.
     }

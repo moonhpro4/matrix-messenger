@@ -545,6 +545,32 @@ function preview(text) {
 }
 const fileUrl = (id) => API + "/files/" + encodeURIComponent(id) + "/download";
 
+// ---------- asking the sender's phone to upload a file again ----------
+const resendAsked = new Map();   // fileId -> promise of "requested" | "done" | "missing"
+function requestResend(fileId, sender) {
+  if (!resendAsked.has(fileId)) resendAsked.set(fileId, (async () => {
+    const existing = await kvGet("resend:" + fileId);
+    if (existing) { try { return JSON.parse(existing).state || "requested"; } catch (e) { return "requested"; } }
+    await kvPut("resend:" + fileId, JSON.stringify({ state: "requested", by: me, to: sender, at: Date.now() }));
+    const key = "resendreq:" + prefixOf(sender);
+    let list = [];
+    try { list = JSON.parse((await kvGet(key)) || "[]"); } catch (e) { list = []; }
+    if (!list.some((r) => r.id === fileId)) { list.push({ id: fileId, by: me }); await kvPut(key, JSON.stringify(list)); }
+    return "requested";
+  })().catch(() => { resendAsked.delete(fileId); return "requested"; }));
+  return resendAsked.get(fileId);
+}
+async function showGone(el, out) {
+  el.classList.remove("hidden");
+  if (out) return;
+  const row = el.closest(".m");
+  const m = row && shown.find((x) => x.id === row.dataset.id);
+  const c = m && parseContent(m.text);
+  if (!c || !c.id) return;
+  el.textContent = `Getting this again from ${displayName(peer)}. It downloads as soon as they open Matrix Messenger.`;
+  if ((await requestResend(c.id, m.from)) === "missing") el.innerHTML = goneText(false);
+}
+
 // ---------- file upload (chunked, resumable) ----------
 async function uploadFile(file, onProgress) {
   if (file.size < 1) throw new Error("That file is empty.");
@@ -922,7 +948,8 @@ async function refreshChat(first) {
     if (last) localStorage.setItem(seenKey(id), String(last.timestamp));
     const row = chatRows.find((r) => r.id === id);
     if (row) { row.unread = 0; row.last = last || row.last; }
-    if (first || msgs.length !== shown.length || (last && shown.length && last.id !== shown[shown.length - 1].id)) {
+    const sig = (list) => list.map((m) => m.id + ":" + m.text).join("\n");
+    if (first || sig(msgs) !== sig(shown.filter((m) => !m.id.startsWith("tmp")))) {
       const box = $("msgs");
       const atBottom = first || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
       shown = msgs;
@@ -1020,10 +1047,10 @@ function waveBars(encoded, seed) {
 function wireMessages() {
   const box = $("msgs");
   box.querySelectorAll(".bub img[loading]").forEach((img) => {
-    img.onerror = () => { img.classList.add("hidden"); img.parentElement.classList.remove("sticker"); img.parentElement.querySelector(".gone").classList.remove("hidden"); };
+    img.onerror = () => { img.classList.add("hidden"); img.parentElement.classList.remove("sticker"); showGone(img.parentElement.querySelector(".gone"), !!img.closest(".m.out")); };
   });
   box.querySelectorAll("audio").forEach((a) => {
-    a.onerror = () => { a.classList.add("hidden"); a.parentElement.querySelector(".gone").classList.remove("hidden"); };
+    a.onerror = () => { a.classList.add("hidden"); showGone(a.parentElement.querySelector(".gone"), !!a.closest(".m.out")); };
   });
   box.querySelectorAll("a.file").forEach((a) => {
     a.onclick = async (e) => {
@@ -1033,7 +1060,7 @@ function wireMessages() {
         if (!r.ok) throw new Error();
         window.open(a.href, "_blank", "noopener");
       } catch (x) {
-        a.parentElement.querySelector(".gone").classList.remove("hidden");
+        showGone(a.parentElement.querySelector(".gone"), !!a.closest(".m.out"));
       }
     };
   });
@@ -1085,8 +1112,9 @@ function toggleVoice(id, c, row, seekFrac) {
     };
     p.audio.onerror = () => {
       players.delete(id);
+      if (c.type === "voice" && !row.classList.contains("out")) requestResend(c.id, peer);
       icon.setAttribute("href", "#i-play");
-      toast(row.classList.contains("out") ? "This voice message is no longer on the server." : `This voice message is no longer available. Ask ${displayName(peer)} to resend it.`);
+      toast(row.classList.contains("out") ? "This voice message is no longer on the server." : `Getting this voice message again from ${displayName(peer)}. Try again once they've opened Matrix Messenger.`);
     };
     if (seekFrac) p.audio.addEventListener("loadedmetadata", () => { p.audio.currentTime = seekFrac * p.audio.duration; }, { once: true });
   }
