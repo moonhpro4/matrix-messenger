@@ -85,11 +85,10 @@ class MeetActivity : AppCompatActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                AlertDialog.Builder(this@MeetActivity)
-                    .setTitle("Leave the meeting?")
-                    .setPositiveButton("Leave") { _, _ -> web.evaluateJavascript("leaveMeet(true)", null); finish() }
-                    .setNegativeButton("Stay", null)
-                    .show()
+                // In a meeting: the page asks (the host can also end it for everyone).
+                web.evaluateJavascript("(meet && meet.joined) ? (meetAction('leave'), 'asked') : (leaveMeet(false), 'left')") { r ->
+                    if (r == null || r.contains("null")) finish()
+                }
             }
         })
     }

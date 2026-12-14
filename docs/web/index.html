@@ -255,7 +255,7 @@
   .blocked-note { padding: 14px; text-align: center; color: var(--dim); background: var(--side); font-size: 14px; }
 
   /* Dialogs and toasts */
-  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 30; padding: 20px; }
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.4); display: flex; align-items: center; justify-content: center; z-index: 60; padding: 20px; }
   .dialog { background: var(--panel); border-radius: 4px; padding: 22px; width: 100%; max-width: 380px; box-shadow: 0 8px 30px rgba(0,0,0,.25); }
   .dialog h3 { margin: 0 0 8px; font-weight: 500; font-size: 18px; }
   .dialog p { color: var(--dim); font-size: 14px; line-height: 1.5; margin: 0 0 16px; }
@@ -265,7 +265,7 @@
   .dialog .actions button.danger { color: var(--danger); }
   .pick { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 6px; border-radius: 6px; color: var(--text); }
   .pick:hover { background: var(--side); }
-  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #323739; color: #fff; padding: 11px 18px; border-radius: 8px; font-size: 14px; z-index: 40; box-shadow: 0 4px 14px rgba(0,0,0,.3); max-width: 90vw; }
+  #toast { position: fixed; left: 50%; bottom: 28px; transform: translateX(-50%); background: #323739; color: #fff; padding: 11px 18px; border-radius: 8px; font-size: 14px; z-index: 70; box-shadow: 0 4px 14px rgba(0,0,0,.3); max-width: 90vw; }
   .soon { display: inline-block; background: rgba(98,0,238,.12); color: var(--send); border-radius: 10px; padding: 2px 8px; font-size: 12px; font-weight: 600; margin-bottom: 10px; }
   .menu { position: absolute; background: var(--panel); border-radius: 4px; box-shadow: 0 4px 16px rgba(0,0,0,.2); padding: 6px 0; z-index: 25; min-width: 180px; }
   .menu button { display: block; width: 100%; text-align: left; border: 0; background: none; padding: 10px 18px; color: var(--text); }
@@ -2643,7 +2643,7 @@ function openMeet(id) {
   ui.querySelector(".back").onclick = () => leaveMeet(false);
   fetch(API + "/meet/" + encodeURIComponent(id)).then((r) => r.json().then((j) => ({ ok: r.ok, j }))).then(({ ok, j }) => {
     if (!meet) return;
-    if (!ok) { ui.querySelector(".sub").textContent = j.error || "This meeting link isn't valid."; return; }
+    if (!ok) { ui.querySelector(".sub").textContent = j.error || "This meeting link isn't valid."; ui.querySelector(".mt").textContent = "Can't join"; return; }
     ui.querySelector(".mtitle").textContent = j.title;
     ui.querySelector(".mt").textContent = j.title;
     ui.querySelector(".sub").textContent = j.people ? `${j.people} ${j.people === 1 ? "person is" : "people are"} in the meeting` : "No one else is here yet";
@@ -2757,6 +2757,12 @@ function onMeetMessage(msg) {
     return;
   }
   if (msg.type === "settings") { m.settings = msg.settings; meetBar(); if (m.panel) showPanel(m.panel); return; }
+  if (msg.type === "ended") {
+    if (!m.host) dialog("Meeting ended", `<p>${esc(msg.by || "The host")} ended the meeting for everyone.</p>`, [{ label: "OK", primary: true }]);
+    m.joined = true;
+    leaveMeet(true);
+    return;
+  }
   if (msg.type === "chat") { addChatLine(msg, false); return; }
   if (msg.type === "signal") onSignal(msg.from, msg.data);
 }
@@ -2836,7 +2842,15 @@ async function meetAction(a) {
   if (a === "cam") await setMeetCam(!(m.cam && m.camTrack));
   if (a === "screen") { if (m.screen) stopScreen(); else await startScreen(); }
   if (a === "chat" || a === "people") { m.panel = m.panel === a ? null : a; if (a === "chat") m.unread = 0; showPanel(m.panel); }
-  if (a === "leave") return leaveMeet(true);
+  if (a === "leave") {
+    if (!m.host) return leaveMeet(true);
+    // Only the host gets the choice.
+    const v = await dialog("Leave the meeting?", "<p>You're the host. You can leave and let the others carry on, or end the meeting for everyone.</p>",
+      [{ label: "Cancel", value: null }, { label: "Leave (just me)", value: "me" }, { label: "End for everyone", value: "all", danger: true }]);
+    if (v === "me") return leaveMeet(true);
+    if (v === "all") { meetSend({ type: "end" }); setTimeout(() => leaveMeet(true), 300); }
+    return;
+  }
   sendMeetState();
   meetBar();
   meetGrid();
