@@ -232,6 +232,18 @@
   #meetUi .linkbox code { display: block; background: #f1f3f4; padding: 8px; border-radius: 6px; margin: 8px 0; word-break: break-all; }
   #meetUi .linkbox button { background: #1a73e8; }
   @media (max-width: 760px) { #meetUi .side { position: absolute; inset: 60px 8px 90px 8px; width: auto; margin: 0; z-index: 5; } }
+  #sharedUi .dialog { max-width: 560px; max-height: 88vh; overflow-y: auto; }
+  #sharedUi .mrow { display: flex; align-items: center; gap: 8px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  #sharedUi .mrow .who { flex: 1; min-width: 0; }
+  #sharedUi .mrow .who small { color: var(--dim); display: block; }
+  #sharedUi .mrow button, #sharedUi .addrow button { border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 4px; font-size: 12.5px; padding: 5px 9px; }
+  #sharedUi .mrow button.danger { color: var(--danger); }
+  #sharedUi .addrow { display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap; }
+  #sharedUi .addrow input { flex: 1; min-width: 120px; border: 1px solid var(--line); border-radius: 4px; padding: 7px 9px; background: var(--panel); }
+  #sharedUi .req { background: #FFF8E1; color: #5d4037; border-radius: 6px; padding: 10px; margin: 8px 0; font-size: 14px; }
+  #sharedUi .req input { width: 100%; margin: 6px 0; border: 1px solid #d7ccc8; border-radius: 4px; padding: 7px 9px; }
+  .qrbox { text-align: center; }
+  .qrbox img { width: 220px; height: 220px; }
   .gone { font-size: 13px; color: var(--dim); font-style: italic; }
   .progress { height: 3px; background: rgba(0,0,0,.1); border-radius: 2px; margin-top: 6px; overflow: hidden; }
   .progress b { display: block; height: 100%; background: var(--send); width: 0; }
@@ -308,6 +320,7 @@
       <button class="btn" id="lgBtn">Log in</button>
     </form>
     <button class="btn ghost" id="toSignup">New to Matrix? Create an account</button>
+    <button class="btn ghost" id="toShared">Log in with Matrix Shared</button>
   </div>
 
   <div class="card hidden" id="signupCard">
@@ -916,6 +929,7 @@ function showAuth(card) {
 chips("lgChips", "lgSub");
 chips("suChips", "suSub");
 $("toSignup").onclick = () => showAuth("signupCard");
+$("toShared").onclick = () => sharedLogin();
 $("toLogin").onclick = () => showAuth("loginCard");
 
 $("loginForm").onsubmit = async (e) => {
@@ -2223,6 +2237,7 @@ $("meMenuBtn").onclick = (e) => {
     ...(isOfficial(me) ? [["Admin panel", openAdmin]] : []),
     ["Edit profile", editProfile],
     ["📹 New meeting", () => newMeetingDialog(null)],
+    ["👥 Matrix Shared", openShared],
     ["Call sounds theme", chooseCallSounds],
     ["How calls work", () => announceCalls(true)],
     ["Get the Android or desktop app", () => window.open("https://github.com/moonhpro4/matrix-messenger/releases", "_blank", "noopener")],
@@ -2369,6 +2384,183 @@ function logout() {
   showAuth("loginCard");
 }
 document.addEventListener("keydown", (e) => { if (e.key === "Escape" && peer && !document.querySelector(".overlay, #player")) closeChat(); });
+
+// ---------- Matrix Shared ----------
+// Members' usernames are name+host@hostsubdomain.
+async function sharedHostFrom(text) {
+  let t = String(text || "").trim().toLowerCase().replace(/^@/, "");
+  if (t && !t.includes("@")) {
+    // Just a (private) subdomain: its owner is the host.
+    const sub = await getSubdomain(t).catch(() => null);
+    if (!sub || !sub.createdBy) throw new Error("There's no host on " + t + ".");
+    t = norm(sub.createdBy);
+  }
+  const id = parseId(t);
+  if (!id) throw new Error("Type the host as name@subdomain, or just their private subdomain.");
+  return id;
+}
+async function sharedLogin() {
+  const v = await dialog("Log in with Matrix Shared",
+    `<p>Your host made an account for you. Type the host and the name and password they gave you.</p>
+     <label class="field"><span>Host (name@subdomain, or a private subdomain)</span><input class="h" autocapitalize="off"></label>
+     <label class="field"><span>Your name (from the host)</span><input class="n" autocapitalize="off"></label>
+     <label class="field"><span>Password</span><input class="p" type="password"></label>
+     <button class="pick" data-value="__lost">Lost your login? Email the host…</button>`,
+    [{ label: "Cancel", value: null }, { label: "Log in", value: "__go", primary: true }]);
+  // dialog() returns the first input's text on Enter; read all fields from the DOM snapshot instead.
+  const f = sharedLogin.last || {};
+  if (v === "__lost") return sharedLost();
+  if (v === null) return;
+  try {
+    const host = await sharedHostFrom(f.h);
+    const name = String(f.n || "").trim().toLowerCase();
+    if (!name) throw new Error("Type your name.");
+    const who = await login(name + "+" + host.user, host.sub, f.p || "");
+    const ban = await bannedReason(who);
+    if (ban !== null) throw new Error("This account has been banned." + (ban ? " Reason: " + ban : ""));
+    me = who;
+    localStorage.setItem("mm.me", me);
+    afterSharedLogin();
+  } catch (e) {
+    await dialog("Couldn't log in", `<p>${esc(e.message.startsWith("Incorrect") ? "That name or password isn't right for this host's Matrix Shared." : e.message)}</p>`, [{ label: "OK", primary: true }]);
+    sharedLogin();
+  }
+}
+async function sharedLost() {
+  const v = await dialog("Lost your Matrix Shared login?",
+    `<p>We'll email your host so they can give you a new password. It's sent to the email you type here.</p>
+     <label class="field"><span>Host (name@subdomain, or a private subdomain)</span><input class="h" autocapitalize="off"></label>
+     <label class="field"><span>Your name (the one the host gave you)</span><input class="n" autocapitalize="off"></label>
+     <label class="field"><span>Your email</span><input class="e" type="email"></label>`,
+    [{ label: "Cancel", value: null }, { label: "Email the host", value: "__go", primary: true }]);
+  if (v === null) return;
+  const f = sharedLogin.last || {};
+  try {
+    const r = await fetch(API + "/shared/recover", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: f.h, name: f.n, email: f.e }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Couldn't send it (" + r.status + ").");
+    dialog("Sent to your host", `<p>Your host got an email. When they give you a new password, it's emailed to <b>${esc(f.e)}</b>.</p>`, [{ label: "OK", primary: true }]);
+  } catch (e) {
+    await dialog("Couldn't send it", `<p>${esc(e.message)}</p>`, [{ label: "OK", primary: true }]);
+  }
+}
+// Remember what was typed in Matrix Shared dialogs (they have several boxes).
+document.addEventListener("input", (e) => {
+  const box = e.target.closest && e.target.closest(".dialog");
+  if (!box || !e.target.className) return;
+  sharedLogin.last = sharedLogin.last || {};
+  sharedLogin.last[e.target.className] = e.target.value;
+});
+async function afterSharedLogin() {
+  const p = await loadProfile(me, true).catch(() => null);
+  if (p && (p.name || p.avatar)) return startApp();
+  // First time: set up like a normal new account.
+  showAuth("profileCard");
+}
+// Opened from a member's link or QR code: log straight in.
+async function sharedJoin(token) {
+  history.replaceState(null, "", location.pathname);
+  try {
+    const r = await fetch(API + "/shared/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "This link didn't work.");
+    me = j.identity;
+    localStorage.setItem("mm.me", me);
+    toast("Welcome to Matrix Shared!");
+    afterSharedLogin();
+  } catch (e) {
+    showAuth("loginCard");
+    dialog("Matrix Shared link", `<p>${esc(e.message)}</p>`, [{ label: "OK", primary: true }]);
+  }
+}
+
+// ---- the host's Matrix Shared screen (Settings menu) ----
+let sharedToken = sessionStorage.getItem("mm.sharedToken") || null;
+async function sharedCall(method, path, body) {
+  const r = await fetch(API + "/shared" + path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + (sharedToken || "") }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (r.status === 401) { sharedToken = null; sessionStorage.removeItem("mm.sharedToken"); }
+  if (!r.ok) throw Object.assign(new Error(j.error || "Server error (" + r.status + ")"), { status: r.status });
+  return j;
+}
+async function openShared() {
+  if (me.split("@")[0].includes("+")) return toast("Matrix Shared members can't host their own Matrix Shared.");
+  if (!sharedToken) {
+    const pw = await dialog("Matrix Shared", `<p>Type your password to manage Matrix Shared.</p><label class="field"><input type="password"></label>`,
+      [{ label: "Cancel", value: null }, { label: "Continue", primary: true }]);
+    if (!pw) return;
+    try {
+      const r = await fetch(API + "/shared/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host: me, password: pw }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Couldn't log in.");
+      sharedToken = j.token;
+      sessionStorage.setItem("mm.sharedToken", j.token);
+      if (!j.enabled) {
+        const email = await dialog("Turn on Matrix Shared",
+          `<p>📢 <b>Matrix Shared</b> lets you make private Matrix accounts for many people (100+): your team, class or family. Each person gets their own link and QR code that logs them straight in.</p>
+           <p>Your members can email you if they lose their login, so Matrix Shared needs your email.</p>
+           <label class="field"><span>Your email</span><input type="email" value="${esc(j.email || "")}"></label>`,
+          [{ label: "Cancel", value: null }, { label: "Turn on", primary: true }]);
+        if (email === null) return;
+        await sharedCall("POST", "/enable", { email: email.trim() });
+      }
+    } catch (e) { return toast(e.message); }
+  }
+  let data;
+  try { data = await sharedCall("GET", "/members"); } catch (e) {
+    if (e.status === 401 || e.status === 404) { sharedToken = null; sessionStorage.removeItem("mm.sharedToken"); return openShared(); }
+    return toast(e.message);
+  }
+  drawShared(data);
+}
+function drawShared(data) {
+  document.getElementById("sharedUi")?.remove();
+  const o = document.createElement("div");
+  o.id = "sharedUi";
+  o.className = "overlay";
+  o.innerHTML = `<div class="dialog"><h3>Matrix Shared</h3>
+    <p>${data.members.length} ${data.members.length === 1 ? "person" : "people"}. Each one gets their own private account and a link or QR code to log in.</p>
+    ${(data.requests || []).map((r) => `<div class="req">🔑 <b>${esc(r.name)}</b> lost their login and asked for a new password (sent to ${esc(r.email)}).
+       <input type="text" placeholder="New password for ${esc(r.name)}" data-req="${esc(r.name)}"><button class="btn" style="width:auto;padding:6px 14px" data-submit="${esc(r.name)}">Submit</button></div>`).join("")}
+    <div class="addrow"><input class="nn" placeholder="Name (e.g. sara)" autocapitalize="off" maxlength="30"><input class="np" placeholder="Password" maxlength="60"><button class="add">Add person</button></div>
+    <div class="list">${data.members.map((m) => `<div class="mrow"><div class="who">${esc(m.name)}<small>${esc(m.identity)}</small></div>
+      <button data-qr="${esc(m.name)}">Link & QR</button><button data-pw="${esc(m.name)}">New password</button><button class="danger" data-del="${esc(m.name)}">Remove</button></div>`).join("") || '<p style="color:var(--dim)">No one yet. Add your first person above.</p>'}</div>
+    <div class="actions"><button class="primary">Done</button></div></div>`;
+  document.body.appendChild(o);
+  o.querySelector(".primary").onclick = () => o.remove();
+  const reload = async () => { try { drawShared(await sharedCall("GET", "/members")); } catch (e) { toast(e.message); } };
+  o.querySelector(".add").onclick = async () => {
+    const name = o.querySelector(".nn").value.trim().toLowerCase(), password = o.querySelector(".np").value;
+    try { const r = await sharedCall("POST", "/members", { name, password }); await reload(); showSharedLink(r.name, r.identity, r.link, password); } catch (e) { toast(e.message); }
+  };
+  o.querySelectorAll("[data-qr]").forEach((b) => b.onclick = async () => {
+    try { const r = await sharedCall("POST", "/members/" + encodeURIComponent(b.dataset.qr) + "/link"); showSharedLink(b.dataset.qr, r.identity, r.link, null); } catch (e) { toast(e.message); }
+  });
+  o.querySelectorAll("[data-pw]").forEach((b) => b.onclick = async () => {
+    const pw = await dialog("New password for " + b.dataset.pw, `<label class="field"><input type="text" placeholder="At least 6 characters"></label>`, [{ label: "Cancel", value: null }, { label: "Save", primary: true }]);
+    if (!pw) return;
+    try { const r = await sharedCall("POST", "/reset", { name: b.dataset.pw, password: pw }); toast(r.emailed ? "Saved and emailed to " + r.emailed : "Password changed"); reload(); } catch (e) { toast(e.message); }
+  });
+  o.querySelectorAll("[data-submit]").forEach((b) => b.onclick = async () => {
+    const pw = o.querySelector(`[data-req="${CSS.escape(b.dataset.submit)}"]`).value;
+    try { const r = await sharedCall("POST", "/reset", { name: b.dataset.submit, password: pw }); toast("New login emailed to " + (r.emailed || b.dataset.submit)); reload(); } catch (e) { toast(e.message); }
+  });
+  o.querySelectorAll("[data-del]").forEach((b) => b.onclick = async () => {
+    const ok = await dialog("Remove " + b.dataset.del + "?", "<p>Their account, chats and files are deleted. This can't be undone.</p>", [{ label: "Cancel", value: null }, { label: "Remove", value: "yes", danger: true }]);
+    if (ok !== "yes") return;
+    try { await sharedCall("DELETE", "/members/" + encodeURIComponent(b.dataset.del)); toast("Removed " + b.dataset.del); reload(); } catch (e) { toast(e.message); }
+  });
+}
+function showSharedLink(name, identity, link, password) {
+  const qr = API + "/qr.png?text=" + encodeURIComponent(link);
+  dialog(name + "'s Matrix Shared login",
+    `<div class="qrbox"><img src="${qr}" alt="QR code"></div>
+     <p>Scan the QR code or open the link to log straight in as <b>${esc(identity)}</b>${password ? `, or log in with Matrix Shared using name <b>${esc(name)}</b> and password <b>${esc(password)}</b>` : ""}.</p>
+     <p><code style="word-break:break-all">${esc(link)}</code></p><p style="font-size:13px">This link works for 30 days. Make a new one any time.</p>`,
+    [{ label: "Copy link", value: "copy" }, { label: "Done", primary: true }]).then((v) => {
+    if (v === "copy") navigator.clipboard.writeText(link).then(() => toast("Link copied"));
+  });
+}
 
 // ---------- Matrix Meet: group meetings by link ----------
 const WEB_URL = "https://moonhpro4.github.io/matrix-messenger/web/";
@@ -2768,6 +2960,9 @@ if (!window.crypto || !crypto.subtle) {
   document.body.innerHTML = '<p style="padding:40px;text-align:center">Please open Matrix Messenger Web over https.</p>';
 } else {
   if (me && parseId(me)) startApp(); else showAuth("loginCard");
+  // Opened from a Matrix Shared link or QR code: log in as that member.
+  const joinToken = (location.hash.match(/join=([A-Za-z0-9_-]+)/) || [])[1];
+  if (joinToken) sharedJoin(joinToken);
   // Opened from a meeting link: straight to the meeting (no login needed).
   const meetId = (location.hash.match(/meet=([a-z]{3}-[a-z]{4}-[a-z]{3})/) || [])[1];
   if (meetId) openMeet(meetId);
