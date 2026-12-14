@@ -68,6 +68,7 @@ class HomeActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.welcomeText).text = "Welcome, $currentUsername"
         setUpNotifications()
+        announceShared()
 
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)
@@ -204,6 +205,19 @@ class HomeActivity : AppCompatActivity() {
                 } catch (e: Exception) { }
             }
             .setNegativeButton("Not now", null)
+            .show()
+    }
+
+    // A one-time announcement of Matrix Shared.
+    private fun announceShared() {
+        val prefs = getSharedPreferences("announcements", MODE_PRIVATE)
+        if (prefs.getBoolean("matrix_shared", false) || currentUsername.substringBefore("@").contains("+")) return
+        prefs.edit().putBoolean("matrix_shared", true).apply()
+        AlertDialog.Builder(this)
+            .setTitle("📢 Introducing Matrix Shared")
+            .setMessage("Make private Matrix accounts for many people (100+): your team, class or family. Each person gets their own link and QR code that logs them straight in. If someone loses their login, they can email you for a new password.\n\nFind it in Settings → Matrix Shared.")
+            .setPositiveButton("Try it") { _, _ -> startActivity(Intent(this, SharedActivity::class.java).putExtra("username", currentUsername)) }
+            .setNegativeButton("Later", null)
             .show()
     }
 

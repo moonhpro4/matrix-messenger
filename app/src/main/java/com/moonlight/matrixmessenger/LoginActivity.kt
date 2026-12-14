@@ -59,6 +59,7 @@ class LoginActivity : AppCompatActivity() {
             startActivity(Intent(this, SignUpActivity::class.java))
         }
         findViewById<View>(R.id.emailLoginLink).setOnClickListener { showEmailLoginDialog() }
+        findViewById<View>(R.id.sharedLoginButton).setOnClickListener { SharedLogin.choose(this) }
         findViewById<View>(R.id.emailLoginLink2).setOnClickListener { showEmailLoginDialog() }
         findViewById<View>(R.id.backFromSubdomain).setOnClickListener { goTo(0) }
         findViewById<View>(R.id.backFromCredentials).setOnClickListener { goTo(1) }
