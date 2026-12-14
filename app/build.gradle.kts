@@ -3,6 +3,7 @@ import java.util.Properties
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
 val localProperties = Properties()
@@ -61,6 +62,9 @@ dependencies {
     implementation("com.infobip:google-webrtc:1.0.39079")
     implementation("androidx.credentials:credentials:1.2.2")
     implementation("androidx.credentials:credentials-play-services-auth:1.2.2")
+    // Push notifications (Google's push service wakes the app; no message content goes through Google)
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-messaging")
     // Video playback (mp4, mkv, webm, mov, 3gp, avi, flv, ts...)
     implementation("androidx.media3:media3-exoplayer:1.3.1")
     implementation("androidx.media3:media3-ui:1.3.1")

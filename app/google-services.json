@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "274146709009",
+    "project_id": "matrix-messenger-mh4",
+    "storage_bucket": "matrix-messenger-mh4.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:274146709009:android:9f925fa7a1432ed1702bb0",
+        "android_client_info": {
+          "package_name": "com.moonlight.matrixmessenger"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyB2TXYGeBL5_ADbJBu3MM3xlPt-s0uGT2M"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
