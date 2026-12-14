@@ -54,6 +54,9 @@ if (!app.requestSingleInstanceLock()) {
     win.on("closed", () => { win = null; });
   }
 
+  // Windows needs this for notifications to show.
+  if (process.platform === "win32") app.setAppUserModelId("com.moonlight.matrixmessenger.desktop");
+
   app.whenReady().then(() => {
     protocol.handle("app", (request) => {
       const { pathname } = new URL(request.url);

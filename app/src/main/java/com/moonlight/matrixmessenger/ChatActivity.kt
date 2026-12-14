@@ -160,11 +160,19 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         LocalMedia.listener = { refreshVisible() }
         FileResend.listener = { refreshVisible() }
         Outbox.listener = { rebuild() }
+        AppState.openChat = Identity.parse(otherUsername)?.full() ?: otherUsername
+        markRead()
         rebuild()
+    }
+
+    // This chat is on screen: its messages count as read, and its notification goes.
+    private fun markRead() {
+        ReadState.markRead(this, otherUsername, messages.lastOrNull()?.timestamp ?: 0L)
     }
 
     override fun onPause() {
         super.onPause()
+        AppState.openChat = null
         VoicePlayer.removeListener(playerListener)
         if (recorder.isRecording && !locked) {
             recorder.cancel()
@@ -222,6 +230,7 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
                 if (signature == lastSignature) return@launch
                 lastSignature = signature
                 messages = fresh
+                if (AppState.openChat != null) markRead()
                 rebuild()
             } catch (e: Exception) {
                 // A failed poll just retries on the next tick.

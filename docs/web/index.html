@@ -120,7 +120,9 @@
   .vav .mic { position: absolute; right: -4px; bottom: -2px; width: 18px; height: 18px; fill: var(--send); }
   .file { display: flex; align-items: center; gap: 10px; background: rgba(0,0,0,.05); border-radius: 6px; padding: 10px; min-width: 240px; color: inherit; text-decoration: none; }
   .file .ext { width: 34px; height: 40px; border-radius: 4px; background: #9AA7AE; color: #fff; font-size: 10px; font-weight: 700; display: grid; place-items: center; flex-shrink: 0; text-transform: uppercase; }
-  .file.audio .ext { background: #FF7043; border-radius: 50%; width: 40px; }
+  .file.audio .ext { background: #FF7043; border-radius: 50%; width: 46px; height: 46px; position: relative; }
+  .file.audio .ext canvas { position: absolute; left: 50%; top: 9px; transform: translateX(-50%); }
+  .file.audio .ext .at { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 700; }
   .file .fname { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .file .fsize { font-size: 12px; color: var(--dim); }
   .file audio { display: block; width: 260px; margin-top: 6px; height: 32px; }
@@ -169,6 +171,12 @@
   #callUi video.local { position: absolute; right: 16px; top: 16px; width: 26vw; max-width: 220px; border-radius: 10px; background: #000; box-shadow: 0 4px 16px rgba(0,0,0,.5); z-index: 2; transform: scaleX(-1); }
   #callUi .cinfo { position: relative; z-index: 2; text-align: center; margin-bottom: 40px; text-shadow: 0 1px 4px rgba(0,0,0,.6); }
   #callUi .cinfo img { width: 120px; height: 120px; border-radius: 50%; object-fit: cover; margin-bottom: 14px; background: #DFE5E7; }
+  #callUi .cinfo img { transition: box-shadow .08s linear; box-shadow: 0 0 0 calc(var(--talk, 0) * 14px) rgba(255,255,255,.35); }
+  #callUi .talking { font-size: 13px; opacity: 0; transition: opacity .2s; margin-top: 6px; }
+  #callUi .talking.on { opacity: .9; }
+  #callUi .meter { position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: .85; }
+  #callUi .meter i { display: block; width: 90px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #callUi .meter i b { display: block; height: 100%; width: 0; background: #69F0AE; transition: width .08s linear; }
   #callUi.has-video .cinfo { position: absolute; top: 16px; left: 16px; margin: 0; text-align: left; }
   #callUi.has-video .cinfo img { display: none; }
   #callUi .cname { font-size: 24px; font-weight: 500; }
@@ -968,6 +976,7 @@ async function startApp() {
   loadProfile(me, true).catch(() => {});
   $("chats").innerHTML = '<div class="empty-list">Loading your chats…</div>';
   announceCalls(false);
+  askNotifyOnce();
   await loadHidden();
   await refreshList();
   clearInterval(listTimer);
@@ -993,6 +1002,7 @@ async function refreshList() {
       return { id: c, last: msgs[msgs.length - 1] || null, unread };
     }));
     rows.sort((a, b) => ((b.last && b.last.timestamp) || 0) - ((a.last && a.last.timestamp) || 0));
+    notifyNew(rows);
     chatRows = rows;
     drawList();
   } catch (e) {
@@ -1000,6 +1010,35 @@ async function refreshList() {
   } finally {
     listBusy = false;
   }
+}
+
+// ---------- notifications (browser and desktop app) ----------
+const lastNotified = new Map();   // contact -> newest message time we've seen
+let notifyPrimed = false;
+function canNotify() { return "Notification" in window && Notification.permission === "granted"; }
+function askNotifyOnce() {
+  if (!("Notification" in window) || Notification.permission !== "default") return;
+  // Browsers only allow asking after a click.
+  document.addEventListener("click", () => Notification.requestPermission().catch(() => {}), { once: true });
+}
+function notify(title, body, tag, icon, onClick) {
+  if (!canNotify()) return;
+  try {
+    const n = new Notification(title, { body, tag, icon, renotify: true });
+    n.onclick = () => { window.focus(); n.close(); if (onClick) onClick(); };
+  } catch (e) { /* not supported here */ }
+}
+function notifyNew(rows) {
+  for (const r of rows) {
+    const t = (r.last && r.last.timestamp) || 0;
+    const prev = lastNotified.get(r.id);
+    lastNotified.set(r.id, t);
+    if (!notifyPrimed || prev === undefined || t <= prev) continue;
+    if (!r.last || r.last.from === me) continue;
+    if (r.id === peer && document.hasFocus()) continue;
+    notify(displayName(r.id), preview(r.last.text), "chat:" + r.id, avatarSrc(r.id), () => openChat(r.id));
+  }
+  notifyPrimed = true;
 }
 
 function drawList() {
@@ -1324,6 +1363,31 @@ function wireMessages() {
   });
   box.querySelectorAll("audio").forEach((a) => {
     a.onerror = () => { a.classList.add("hidden"); showGone(a.parentElement.querySelector(".gone"), !!a.closest(".m.out")); };
+    // While it plays, the orange circle shows a moving waveform and the time.
+    const ext = a.parentElement.querySelector(".file.audio .ext");
+    if (!ext) return;
+    const idle = ext.innerHTML;
+    let raf = 0;
+    a.onplay = () => {
+      ext.innerHTML = '<canvas width="64" height="36" style="width:32px;height:18px"></canvas><span class="at">0:00</span>';
+      const cv = ext.querySelector("canvas"), g = cv.getContext("2d"), seed = (a.src.length * 7919) % 997;
+      const draw = () => {
+        const n = 26, w = cv.width, h = cv.height, t = a.currentTime * 16;
+        g.clearRect(0, 0, w, h);
+        g.strokeStyle = "#fff"; g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath();
+        for (let i = 0; i < n; i++) {
+          const edge = Math.sin(Math.PI * i / (n - 1));
+          const r = Math.abs(Math.sin((i - Math.floor(t)) * 12.9898 + seed) * 43758.5453) % 1;
+          const y = h / 2 + (i % 2 ? 1 : -1) * (0.15 + 0.85 * r) * edge * h / 2 * 0.95;
+          i ? g.lineTo(i * w / (n - 1), y) : g.moveTo(0, h / 2);
+        }
+        g.stroke();
+        ext.querySelector(".at").textContent = fmtDur(a.currentTime * 1000);
+        if (!a.paused) raf = requestAnimationFrame(draw);
+      };
+      draw();
+    };
+    a.onpause = a.onended = () => { cancelAnimationFrame(raf); ext.innerHTML = idle; };
   });
   box.querySelectorAll("a.file").forEach((a) => {
     a.onclick = async (e) => {
@@ -1704,7 +1768,8 @@ function callScreen(peerId, status) {
   const o = document.createElement("div");
   o.id = "callUi";
   o.innerHTML = `<video class="remote" autoplay playsinline></video><video class="local hidden" autoplay playsinline muted></video>
-    <div class="cinfo"><img src="${avatarSrc(peerId)}" alt=""><div class="cname">${esc(displayName(peerId))}</div><div class="cstatus">${esc(status)}</div></div>
+    <div class="cinfo"><img src="${avatarSrc(peerId)}" alt=""><div class="cname">${esc(displayName(peerId))}</div><div class="cstatus">${esc(status)}</div><div class="talking">🔊 Talking…</div></div>
+    <div class="meter hidden">🎤 <i><b></b></i></div>
     <div class="cbtns"></div>`;
   document.body.appendChild(o);
   return o;
@@ -1726,10 +1791,10 @@ function callButtons(list) {
   }
 }
 function inCallButtons() {
-  const hasVideo = call && call.local && call.local.getVideoTracks().length > 0;
+  const camOn = !!(call && call.camTrack);
   callButtons([
     { id: "mute", icon: call && call.muted ? "i-mic-off" : "i-mic", title: "Mute", cls: call && call.muted ? "off" : "", onclick: toggleMute },
-    { id: "cam", icon: "i-video", title: hasVideo ? "Camera on/off" : "Start a video call to use the camera", cls: call && call.camOff ? "off" : "", disabled: !hasVideo, onclick: toggleCam },
+    { id: "cam", icon: "i-video", title: camOn ? "Turn camera off" : "Turn camera on", cls: camOn ? "off" : "", onclick: toggleCam },
     { icon: "i-call", title: "Hang up", cls: "red", onclick: () => hangUp() },
   ]);
 }
@@ -1739,11 +1804,83 @@ function toggleMute() {
   call.local.getAudioTracks().forEach((t) => t.enabled = !call.muted);
   inCallButtons();
 }
-function toggleCam() {
-  if (!call || !call.local) return;
-  call.camOff = !call.camOff;
-  call.local.getVideoTracks().forEach((t) => t.enabled = !call.camOff);
+// The video line always exists, so the camera can go on and off without renegotiating.
+const videoTransceiver = (pc) => pc && pc.getTransceivers().find((t) => t.receiver.track && t.receiver.track.kind === "video");
+async function toggleCam() {
+  const c = call;
+  if (!c || !c.local) return;
+  const t = videoTransceiver(c.pc);
+  if (c.camTrack) {
+    c.camTrack.stop();
+    c.local.removeTrack(c.camTrack);
+    c.camTrack = null;
+    if (t) t.sender.replaceTrack(null).catch(() => {});
+    document.querySelector("#callUi video.local")?.classList.add("hidden");
+    return inCallButtons();
+  }
+  if (!t) return toast("The other person needs to update Matrix to see your camera.");
+  try {
+    const cam = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+    if (call !== c) return cam.getTracks().forEach((x) => x.stop());
+    c.camTrack = cam.getVideoTracks()[0];
+    c.local.addTrack(c.camTrack);
+    await t.sender.replaceTrack(c.camTrack);
+    showLocal(c.local);
+  } catch (e) {
+    toast(e && e.name === "NotAllowedError" ? "Allow the camera in your browser to turn it on." : "Couldn't turn on your camera.");
+  }
   inCallButtons();
+}
+
+// Shows the other person's video only while frames are actually arriving.
+function watchRemoteVideo(c) {
+  let last = 0, still = 0;
+  c.timers.push(setInterval(async () => {
+    if (call !== c || !c.pc) return;
+    let frames = 0;
+    try { (await c.pc.getStats()).forEach((r) => { if (r.type === "inbound-rtp" && r.kind === "video") frames = r.framesDecoded || 0; }); } catch (e) { return; }
+    const ui = document.getElementById("callUi");
+    if (!ui) return;
+    if (frames > last) { still = 0; ui.classList.add("has-video"); } else if (++still >= 2) ui.classList.remove("has-video");
+    last = frames;
+  }, 1000));
+}
+
+// "Talking" ring for the other person and a mic level for you.
+function watchVoices(c) {
+  let ctx;
+  try { ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return; }
+  c.audioCtx = ctx;
+  const meterFor = (stream) => {
+    if (!stream || !stream.getAudioTracks().length) return null;
+    const a = ctx.createAnalyser();
+    a.fftSize = 512;
+    ctx.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(a);
+    const buf = new Uint8Array(a.fftSize);
+    return () => { a.getByteTimeDomainData(buf); let sum = 0; for (const v of buf) { const d = (v - 128) / 128; sum += d * d; } return Math.sqrt(sum / buf.length); };
+  };
+  let mine = null, theirs = null, smooth = 0;
+  const tick = () => {
+    if (call !== c) return;
+    if (!mine && c.local) mine = meterFor(c.local);
+    const rv = document.querySelector("#callUi video.remote");
+    if (!theirs && rv && rv.srcObject && rv.srcObject.getAudioTracks().length) theirs = meterFor(rv.srcObject);
+    const ui = document.getElementById("callUi");
+    if (ui) {
+      if (mine) {
+        ui.querySelector(".meter")?.classList.toggle("hidden", !c.connectedAt);
+        const b = ui.querySelector(".meter b");
+        if (b) b.style.width = Math.min(100, (c.muted ? 0 : mine()) * 600) + "%";
+      }
+      if (theirs) {
+        smooth = smooth * 0.7 + Math.min(1, theirs() * 8) * 0.3;
+        ui.style.setProperty("--talk", smooth.toFixed(2));
+        ui.querySelector(".talking")?.classList.toggle("on", smooth > 0.12);
+      }
+    }
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 function newPeerConnection() {
@@ -1794,7 +1931,7 @@ function connected() {
 function stopCallSound() { if (call && call.sound) { call.sound.pause(); call.sound = null; } }
 function showLocal(stream) {
   const v = document.querySelector("#callUi video.local");
-  if (!v || !stream.getVideoTracks().length) return;
+  if (!v || !stream.getVideoTracks().some((t) => t.readyState === "live")) return;
   v.srcObject = stream;
   v.classList.remove("hidden");
 }
@@ -1842,7 +1979,12 @@ async function startCall(video) {
     await Promise.all([kvDel("call-answer:" + me), kvDel("call-ice:" + me + ":" + other), kvDel("call-ice:" + other + ":" + me), kvDel("call-offer:" + other)]);
     await kvPut("call:" + other, flagJson({ caller: me, callee: other, status: "RINGING", startedAt: nowSec() }));
     c.pc = newPeerConnection();
-    c.local.getTracks().forEach((t) => c.pc.addTrack(t, c.local));
+    c.local.getAudioTracks().forEach((t) => c.pc.addTrack(t, c.local));
+    c.camTrack = c.local.getVideoTracks()[0] || null;
+    // Always offer a video line, so either side can turn a camera on mid-call.
+    c.pc.addTransceiver(c.camTrack || "video", { direction: "sendrecv", streams: [c.local] });
+    watchRemoteVideo(c);
+    watchVoices(c);
     const offer = await c.pc.createOffer();
     await c.pc.setLocalDescription(offer);
     await kvPut("call-offer:" + other, offer.sdp);
@@ -1898,9 +2040,7 @@ async function checkIncoming() {
     { icon: "i-call", title: "Answer with voice", cls: "green", onclick: () => answerCall(false) },
     { icon: "i-video", title: "Answer with video", cls: "green", onclick: () => answerCall(true) },
   ]);
-  if (document.hidden && "Notification" in window && Notification.permission === "granted") {
-    try { new Notification(displayName(f.caller) + " is calling", { body: "Matrix Messenger" }); } catch (e) { /* ignore */ }
-  }
+  if (!document.hasFocus()) notify(displayName(f.caller) + " is calling", "Incoming Matrix call", "call", avatarSrc(f.caller), null);
   // Caller gave up?
   c.timers.push(setInterval(async () => {
     if (call !== c || c.answered) return;
@@ -1931,7 +2071,9 @@ async function answerCall(video) {
   inCallButtons();
   setCallStatus(me, "ANSWERED");
   c.pc = newPeerConnection();
-  c.local.getTracks().forEach((t) => c.pc.addTrack(t, c.local));
+  c.camTrack = c.local.getVideoTracks()[0] || null;
+  watchRemoteVideo(c);
+  watchVoices(c);
   pollIce();
   // The caller's offer (and any new one, e.g. when they turn on video).
   let lastOffer = "";
@@ -1943,6 +2085,15 @@ async function answerCall(video) {
     lastOffer = sdp;
     try {
       await c.pc.setRemoteDescription({ type: "offer", sdp });
+      // Send on the lines the caller offered (two-way), with whatever we have.
+      for (const t of c.pc.getTransceivers()) {
+        const kind = t.receiver.track && t.receiver.track.kind;
+        if (kind !== "audio" && kind !== "video") continue;
+        if (t.direction !== "sendrecv") t.direction = "sendrecv";
+        const mine = kind === "audio" ? c.local.getAudioTracks()[0] : c.camTrack;
+        if (mine && t.sender.track !== mine) await t.sender.replaceTrack(mine);
+        if (mine) try { t.sender.setStreams(c.local); } catch (x) { /* older browsers */ }
+      }
       const answer = await c.pc.createAnswer();
       await c.pc.setLocalDescription(answer);
       await kvPut("call-answer:" + c.peer, answer.sdp);
@@ -1978,6 +2129,8 @@ function endCall(message, withSound) {
   if (c.sound) c.sound.pause();
   if (c.pc) try { c.pc.close(); } catch (e) { /* ignore */ }
   if (c.local) c.local.getTracks().forEach((t) => t.stop());
+  if (c.camTrack) c.camTrack.stop();
+  if (c.audioCtx) c.audioCtx.close().catch(() => {});
   if (withSound) playSound("hang_up", false);
   if (message) setCallStatusText(message);
   const ui = document.getElementById("callUi");
