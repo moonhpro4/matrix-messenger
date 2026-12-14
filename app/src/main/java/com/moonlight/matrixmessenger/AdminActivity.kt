@@ -140,6 +140,7 @@ class AdminActivity : AppCompatActivity() {
             options.add("Add as contact" to { addContact(u.identity) })
             options.add((if (u.verified) "Remove verified badge" else "Verify") to { setVerified(u, !u.verified) })
             options.add((if (u.banned) "Unban" else "Ban") to { if (u.banned) setBanned(u, false, "") else confirmBan(u) })
+            options.add("Delete account permanently" to { confirmDelete(u) })
         }
         options.add("Info" to { showInfo(u) })
         AlertDialog.Builder(this)
@@ -191,6 +192,40 @@ class AdminActivity : AppCompatActivity() {
             .setMessage("They'll be logged out and won't be able to log in. You can unban them any time.")
             .setView(box)
             .setPositiveButton("Ban") { _, _ -> setBanned(u, true, reason.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun confirmDelete(u: AdminService.User) {
+        val typed = EditText(this).apply { hint = u.identity; inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS }
+        val box = FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(typed)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Delete ${u.identity} for good?")
+            .setMessage("Their account, profile, chats and files are erased, and they disappear from everyone's contacts. This can't be undone.\n\nType ${u.identity} to confirm.")
+            .setView(box)
+            .setPositiveButton("Delete") { _, _ ->
+                if (typed.text.toString().trim().lowercase() != u.identity) {
+                    Toast.makeText(this, "That didn't match, nothing was deleted", Toast.LENGTH_SHORT).show()
+                    return@setPositiveButton
+                }
+                lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { AdminService.deleteAccount(this@AdminActivity, u.identity) }
+                        val i = users.indexOfFirst { it.identity == u.identity }
+                        if (i >= 0) { users.removeAt(i); adapter.notifyItemRemoved(i) }
+                        total = maxOf(0, total - 1)
+                        Toast.makeText(this@AdminActivity, "Deleted ${u.identity}", Toast.LENGTH_SHORT).show()
+                    } catch (e: AdminService.NeedLogin) {
+                        askPassword()
+                    } catch (e: Exception) {
+                        Toast.makeText(this@AdminActivity, e.message ?: "Couldn't delete", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
