@@ -54,7 +54,7 @@
             android:layout_marginTop="14dp"
             android:gravity="center"
             android:text="Let's help you set up your account"
-            android:textColor="#25D366"
+            android:textColor="#03DAC5"
             android:textSize="18sp" />
 
         <View
@@ -115,7 +115,7 @@
                 android:scaleType="centerCrop"
                 android:src="@drawable/avatar_placeholder"
                 app:shapeAppearanceOverlay="@style/CircleImage"
-                app:strokeColor="#25D366"
+                app:strokeColor="#03DAC5"
                 app:strokeWidth="3dp"
                 android:padding="2dp" />
 

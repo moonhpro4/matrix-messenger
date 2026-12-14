@@ -12,59 +12,61 @@
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="60dp"
-            android:background="@color/wa_header"
+            android:layout_height="wrap_content"
             android:gravity="center_vertical"
             android:orientation="horizontal"
-            android:paddingStart="18dp"
-            android:paddingEnd="4dp">
+            android:paddingStart="16dp"
+            android:paddingTop="16dp"
+            android:paddingEnd="8dp">
 
             <TextView
                 android:id="@+id/welcomeText"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Matrix Messenger"
-                android:textColor="@color/wa_header_text"
-                android:textSize="21sp"
+                android:text="Welcome"
+                android:textColor="@color/wa_text"
+                android:textSize="20sp"
                 android:textStyle="bold" />
 
             <ImageButton
                 android:id="@+id/searchButton"
-                android:layout_width="44dp"
-                android:layout_height="48dp"
-                android:background="?attr/selectableItemBackgroundBorderless"
+                android:layout_width="0dp"
+                android:layout_height="0dp"
                 android:contentDescription="Search"
-                android:src="@drawable/ic_search"
-                app:tint="@color/wa_header_text" />
+                android:visibility="gone" />
 
             <ImageButton
                 android:id="@+id/settingsButton"
-                android:layout_width="44dp"
-                android:layout_height="48dp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
                 android:background="?attr/selectableItemBackgroundBorderless"
-                android:contentDescription="Menu"
-                android:src="@drawable/ic_more"
-                app:tint="@color/wa_header_text" />
+                android:contentDescription="Settings"
+                android:padding="8dp"
+                android:src="@android:drawable/ic_menu_manage"
+                app:tint="@color/wa_text_secondary" />
         </LinearLayout>
 
         <EditText
             android:id="@+id/searchInput"
             android:layout_width="match_parent"
-            android:layout_height="48dp"
-            android:layout_margin="8dp"
-            android:background="@drawable/bg_input_pill"
-            android:backgroundTint="@color/wa_chip"
-            android:drawableStart="@drawable/ic_search"
-            android:drawablePadding="10dp"
-            android:hint="Search a name, user@subdomain or a subdomain"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="12dp"
+            android:layout_marginEnd="16dp"
+            android:hint="Search name@subdomain"
             android:inputType="text"
-            android:paddingStart="14dp"
-            android:paddingEnd="14dp"
+            android:textSize="16sp" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="16dp"
+            android:layout_marginTop="8dp"
+            android:layout_marginBottom="4dp"
+            android:text="Your contacts:"
             android:textColor="@color/wa_text"
-            android:textColorHint="@color/wa_text_secondary"
-            android:textSize="15sp"
-            android:visibility="gone" />
+            android:textStyle="bold" />
 
         <LinearLayout
             android:id="@+id/miniPlayer"
@@ -135,7 +137,7 @@
             android:layout_height="wrap_content"
             android:gravity="center"
             android:padding="32dp"
-            android:text="No chats yet.\nTap the green button to message someone."
+            android:text="No chats yet.\nTap the + button to message someone."
             android:textColor="@color/wa_text_secondary"
             android:visibility="gone" />
     </LinearLayout>
@@ -147,7 +149,7 @@
         android:layout_gravity="bottom|end"
         android:layout_margin="18dp"
         android:contentDescription="New chat"
-        android:src="@drawable/ic_chat"
-        app:backgroundTint="@color/wa_send"
+        android:src="@drawable/ic_add"
+        app:backgroundTint="@color/wa_header"
         app:tint="#FFFFFF" />
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

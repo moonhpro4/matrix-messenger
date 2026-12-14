@@ -66,6 +66,8 @@ class HomeActivity : AppCompatActivity() {
 
         currentUsername = intent.getStringExtra("username") ?: SessionManager.getSession(this) ?: "unknown"
 
+        findViewById<TextView>(R.id.welcomeText).text = "Welcome, $currentUsername"
+
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)
         list.adapter = adapter

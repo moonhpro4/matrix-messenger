@@ -60,21 +60,20 @@
         </LinearLayout>
 
         <ImageButton
-            android:id="@+id/videoCallButton"
-            android:layout_width="44dp"
-            android:layout_height="48dp"
-            android:background="?attr/selectableItemBackgroundBorderless"
-            android:contentDescription="Video call"
-            android:src="@drawable/ic_videocam"
-            app:tint="@color/wa_header_text" />
-
-        <ImageButton
             android:id="@+id/voiceCallButton"
             android:layout_width="44dp"
             android:layout_height="48dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="Voice call"
             android:src="@drawable/ic_call"
+            app:tint="@color/wa_header_text" />
+        <ImageButton
+            android:id="@+id/videoCallButton"
+            android:layout_width="44dp"
+            android:layout_height="48dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Video call"
+            android:src="@drawable/ic_videocam"
             app:tint="@color/wa_header_text" />
     </LinearLayout>
 
