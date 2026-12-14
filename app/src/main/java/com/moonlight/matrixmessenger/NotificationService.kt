@@ -44,13 +44,17 @@ class NotificationService : Service() {
         }
         me = user
 
+        // Android insists on this notification while we work in the background.
+        // Tapping it opens the switch to hide it (the app keeps working).
         val open = PendingIntent.getActivity(
-            this, 0, Intent(this, HomeActivity::class.java).putExtra("username", me),
+            this, 0, NotificationChannels.hideServiceIntent(this),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val ongoing = NotificationCompat.Builder(this, NotificationChannels.SERVICE)
             .setContentTitle("Matrix Messenger")
-            .setContentText("Ready for messages and calls")
+            .setContentText("Tap to hide this notification")
+            .setShowWhen(false)
+            .setSilent(true)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
             .setPriority(NotificationCompat.PRIORITY_MIN)
             .setContentIntent(open)

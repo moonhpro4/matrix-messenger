@@ -29,6 +29,19 @@ object NotificationChannels {
     const val SERVICE = "matrix_service"
     const val MISSED = "matrix_missed_calls"
 
+    // The system screen where the background notification can be switched off.
+    fun hideServiceIntent(context: Context): Intent =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(android.provider.Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .putExtra(android.provider.Settings.EXTRA_CHANNEL_ID, SERVICE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        } else {
+            Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                .setData(Uri.parse("package:" + context.packageName))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+
     fun create(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val nm = context.getSystemService(NotificationManager::class.java)
@@ -52,8 +65,8 @@ object NotificationChannels {
             })
         }
         nm.createNotificationChannel(NotificationChannel(MISSED, "Missed calls", NotificationManager.IMPORTANCE_DEFAULT))
-        nm.createNotificationChannel(NotificationChannel(SERVICE, "Staying connected", NotificationManager.IMPORTANCE_MIN).apply {
-            description = "Lets Matrix Messenger receive messages and calls in the background"
+        nm.createNotificationChannel(NotificationChannel(SERVICE, "Background (you can turn this off)", NotificationManager.IMPORTANCE_MIN).apply {
+            description = "Turning this off hides the notification. Messages and calls still arrive."
             setShowBadge(false)
         })
     }

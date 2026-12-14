@@ -58,6 +58,10 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".NotificationActionReceiver" android:exported="false" />
+        <activity
+            android:name=".MeetActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
+            android:exported="false" />
         <activity android:name=".AdminActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".VideoPlayerActivity" android:exported="false"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"

@@ -180,4 +180,33 @@
                 android:textColor="@color/wa_text"
                 android:textSize="13sp" />
         </LinearLayout>
+        <LinearLayout
+            android:id="@+id/attachMeet"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_columnWeight="1"
+            android:background="?attr/selectableItemBackground"
+            android:gravity="center_horizontal"
+            android:orientation="vertical"
+            android:paddingTop="12dp"
+            android:paddingBottom="12dp">
+
+            <ImageView
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:background="@drawable/bg_attach_icon"
+                android:backgroundTint="#00897B"
+                android:contentDescription="Meet"
+                android:padding="15dp"
+                android:src="@drawable/ic_videocam"
+                app:tint="#FFFFFF" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:text="Meet"
+                android:textColor="@color/wa_text"
+                android:textSize="13sp" />
+        </LinearLayout>
 </GridLayout>
