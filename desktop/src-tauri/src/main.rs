@@ -52,6 +52,67 @@ fn play_in_vlc(url: String) -> String {
     if started { "ok".into() } else { "missing".into() }
 }
 
+// ---------- voice messages, kept in Documents\Matrix Messenger\Voice Messages ----------
+
+fn voice_dir(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let docs = app.path().document_dir().map_err(|e| e.to_string())?;
+    let dir = docs.join("Matrix Messenger").join("Voice Messages");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
+}
+
+// Voice message ids are 32 hex characters; anything else is refused.
+fn valid_id(id: &str) -> bool {
+    id.len() == 32 && id.chars().all(|c| c.is_ascii_hexdigit())
+}
+
+// The saved file for a voice message: its name ends in "<id>.<ext>".
+fn find_voice(dir: &std::path::Path, id: &str) -> Option<PathBuf> {
+    let tail = format!("{}.", id);
+    std::fs::read_dir(dir).ok()?.flatten().map(|e| e.path()).find(|p| {
+        p.is_file() && p.file_name().and_then(|n| n.to_str()).map_or(false, |n| n.contains(&tail))
+    })
+}
+
+/// Saves a voice message. `name` is a readable start for the file name, e.g.
+/// "2026-12-15 14.30 from matrix"; `ext` is m4a, mp3, ogg, webm, wav or aac.
+#[tauri::command]
+fn save_voice(app: tauri::AppHandle, id: String, name: String, ext: String, data: Vec<u8>) -> Result<String, String> {
+    if !valid_id(&id) { return Err("bad id".into()); }
+    let ext = match ext.as_str() { "m4a" | "mp3" | "ogg" | "webm" | "wav" | "aac" => ext, _ => "m4a".into() };
+    let dir = voice_dir(&app)?;
+    if let Some(existing) = find_voice(&dir, &id) { return Ok(existing.to_string_lossy().into()); }
+    let clean: String = name.chars()
+        .map(|c| if c.is_alphanumeric() || " .-_@()".contains(c) { c } else { '_' })
+        .take(80).collect();
+    let path = dir.join(format!("{} - {}.{}", clean.trim(), id, ext));
+    std::fs::write(&path, data).map_err(|e| e.to_string())?;
+    Ok(path.to_string_lossy().into())
+}
+
+/// The saved voice message's bytes, to play it without the internet.
+#[tauri::command]
+fn load_voice(app: tauri::AppHandle, id: String) -> Result<tauri::ipc::Response, String> {
+    if !valid_id(&id) { return Err("bad id".into()); }
+    let path = find_voice(&voice_dir(&app)?, &id).ok_or("not saved")?;
+    Ok(tauri::ipc::Response::new(std::fs::read(path).map_err(|e| e.to_string())?))
+}
+
+/// Which of these voice messages are already saved.
+#[tauri::command]
+fn saved_voices(app: tauri::AppHandle, ids: Vec<String>) -> Result<Vec<String>, String> {
+    let dir = voice_dir(&app)?;
+    Ok(ids.into_iter().filter(|id| valid_id(id) && find_voice(&dir, id).is_some()).collect())
+}
+
+/// Removes a saved voice message (a deleted chat or message).
+#[tauri::command]
+fn delete_voice(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    if !valid_id(&id) { return Err("bad id".into()); }
+    if let Some(path) = find_voice(&voice_dir(&app)?, &id) { std::fs::remove_file(path).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
 fn main() {
     tauri::Builder::default()
         // Opening the app again (or clicking one of its notifications) brings back the open window.
@@ -64,7 +125,7 @@ fn main() {
         }))
         // Real system notifications for new messages and calls.
         .plugin(tauri_plugin_notification::init())
-        .invoke_handler(tauri::generate_handler![play_in_vlc])
+        .invoke_handler(tauri::generate_handler![play_in_vlc, save_voice, load_voice, saved_voices, delete_voice])
         .setup(|app| {
             let url = APP_URL.parse().expect("valid app address");
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))

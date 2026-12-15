@@ -1236,6 +1236,7 @@ async function deleteChat(other) {
   for (const m of msgs) {
     const c = parseContent(m.text);
     if (c.id && /^[a-f0-9]{32}$/.test(c.id)) fetch(API + "/files/" + c.id, { method: "DELETE" }).catch(() => {});
+    if (c.type === "voice" && c.id) forgetVoice(c.id);
   }
 }
 async function deleteContact(id) {
@@ -1524,11 +1525,13 @@ function wireMessages() {
       }
     };
   });
+  const voicesHere = [];
   box.querySelectorAll(".voice").forEach((v) => {
     const row = v.closest(".m");
     const m = shown.find((x) => x.id === row.dataset.id);
     if (!m) return;
     const c = parseContent(m.text);
+    if (c.type === "voice" && /^[a-f0-9]{32}$/.test(c.id || "")) voicesHere.push({ id: c.id, m });
     v.querySelector(".play").onclick = () => toggleVoice(m.id, c, row);
     v.querySelector(".wave").onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
@@ -1545,19 +1548,61 @@ function wireMessages() {
       row.querySelector(".speed").textContent = p.rate + "×";
     };
   });
+  keepVoices(voicesHere);
 }
 
 function stopAllAudio(keepMap) {
   for (const [, p] of players) { p.audio.pause(); }
   if (!keepMap) players.clear();
 }
+// ---------- desktop app: voice messages kept in Documents\Matrix Messenger\Voice Messages ----------
+const keepsVoices = () => !!(DESKTOP && window.__TAURI__ && window.__TAURI__.core);
+const voiceHandled = new Set();
+let voiceQueue = Promise.resolve();
+async function savedVoiceUrl(id) {
+  if (!keepsVoices()) return null;
+  try { return URL.createObjectURL(new Blob([await window.__TAURI__.core.invoke("load_voice", { id })])); }
+  catch (e) { return null; }
+}
+function saveVoiceLater(id, m) {
+  if (!keepsVoices() || voiceHandled.has(id)) return;
+  voiceHandled.add(id);
+  voiceQueue = voiceQueue.then(async () => {
+    try {
+      const r = await fetch(fileUrl(id));
+      if (!r.ok) { voiceHandled.delete(id); return; }
+      const type = r.headers.get("Content-Type") || "";
+      const ext = /mpeg|mp3/.test(type) ? "mp3" : /ogg|opus/.test(type) ? "ogg" : /webm/.test(type) ? "webm" : /wav/.test(type) ? "wav" : /aac/.test(type) ? "aac" : "m4a";
+      const d = new Date((m.timestamp || 0) * 1000), pad = (n) => String(n).padStart(2, "0");
+      const who = (parseId(m.from) || {}).user || m.from || "someone";
+      const name = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}.${pad(d.getMinutes())} from ${who}`;
+      const data = Array.from(new Uint8Array(await r.arrayBuffer()));
+      await window.__TAURI__.core.invoke("save_voice", { id, name, ext, data });
+    } catch (e) { voiceHandled.delete(id); }
+  });
+}
+// Every voice message that shows up in a chat gets saved (once).
+async function keepVoices(list) {
+  if (!keepsVoices()) return;
+  const todo = list.filter((x) => !voiceHandled.has(x.id));
+  if (!todo.length) return;
+  let saved = [];
+  try { saved = await window.__TAURI__.core.invoke("saved_voices", { ids: todo.map((x) => x.id) }); } catch (e) { return; }
+  for (const x of todo) { if (saved.includes(x.id)) voiceHandled.add(x.id); else saveVoiceLater(x.id, x.m); }
+}
+function forgetVoice(id) {
+  if (keepsVoices()) window.__TAURI__.core.invoke("delete_voice", { id }).catch(() => {});
+}
+
 function toggleVoice(id, c, row, seekFrac) {
   let p = players.get(id);
   if (p && !p.audio.paused) { p.audio.pause(); return; }
   for (const [k, other] of players) if (k !== id) other.audio.pause();
   if (!p) {
     const src = c.type === "legacyVoice" ? "data:audio/mpeg;base64," + c.audio : fileUrl(c.id);
-    p = { audio: new Audio(src), rate: 1 };
+    p = { audio: new Audio(), rate: 1 };
+    // In the desktop app, play the copy saved in Documents (works offline and after 30 days).
+    p.ready = (c.type === "voice" ? savedVoiceUrl(c.id) : Promise.resolve(null)).then((local) => { p.audio.src = local || src; });
     players.set(id, p);
     const icon = row.querySelector(".play use"), bars = row.querySelectorAll(".wave i");
     const time = row.querySelector(".vtime"), speed = row.querySelector(".speed");
@@ -1578,8 +1623,8 @@ function toggleVoice(id, c, row, seekFrac) {
     };
     if (seekFrac) p.audio.addEventListener("loadedmetadata", () => { p.audio.currentTime = seekFrac * p.audio.duration; }, { once: true });
   }
-  p.audio.playbackRate = p.rate;
-  p.audio.play().catch(() => {});
+  const go = () => { p.audio.playbackRate = p.rate; p.audio.play().catch(() => {}); };
+  if (p.ready) p.ready.then(go); else go();
 }
 
 // ---------- sending ----------
