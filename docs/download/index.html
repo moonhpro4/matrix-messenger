@@ -64,8 +64,8 @@
     </div>
     <div class="card" id="android">
       <h2>🤖 Android <span class="tag">Your device</span></h2>
-      <p>The phone app with notifications, calls and in-app updates. Android 5.0 and up.</p>
-      <a class="btn" id="android-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/updates/matrix-messenger.apk" download>Download for Android</a>
+      <p>The phone app with notifications and calls. Android 5.0 and up.</p>
+      <a class="btn" id="android-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/android/MatrixMessenger.apk" download>Download for Android</a>
       <div class="meta" id="android-meta"></div>
     </div>
     <div class="card" id="web">
@@ -113,9 +113,9 @@
     })
     .catch(() => { off('windows', 'Being built, check back in a few minutes'); off('mac', 'Being built, check back in a few minutes'); });
 
-  fetch(raw + 'updates/version.json', { cache: 'no-store' })
+  fetch(raw + 'android/info.json', { cache: 'no-store' })
     .then(r => { if (!r.ok) throw 0; return r.json(); })
-    .then(v => { document.getElementById('android-meta').textContent = 'Version ' + v.versionName; })
+    .then(v => { document.getElementById('android-meta').textContent = 'Version ' + v.version + ' · ' + mb(v.size); })
     .catch(() => off('android', 'Being prepared, check back soon'));
 </script>
 </body>
