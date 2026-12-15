@@ -70,6 +70,7 @@ class HomeActivity : AppCompatActivity() {
         setUpNotifications()
         announceShared()
         TurnConfig.prefetch()
+        Updater.check(this)
 
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)
@@ -109,6 +110,7 @@ class HomeActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        Updater.resume(this)
         VoicePlayer.addListener(playerListener)
         updateMiniPlayer()
         LocalMedia.listener = null

@@ -21,8 +21,10 @@ android {
         applicationId = "com.moonlight.matrixmessenger"
         minSdk = 21
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-beta"
+        // Each GitHub build gets the next number, so the app can tell when a newer one exists.
+        val build = (System.getenv("BUILD_NUMBER") ?: "1").toInt()
+        versionCode = build
+        versionName = "3.0.$build"
 
     }
 
@@ -30,9 +32,27 @@ android {
         buildConfig = true
     }
 
+    // One permanent key for every build (from the MATRIX_KEYSTORE secret on GitHub), so updates
+    // install over the old app and keep your login. Without it, Android's default debug key is used.
+    val keystorePath = System.getenv("KEYSTORE_FILE")
+    signingConfigs {
+        if (keystorePath != null && file(keystorePath).exists()) {
+            create("matrix") {
+                storeFile = file(keystorePath)
+                storePassword = "matrixmessenger"
+                keyAlias = "matrix"
+                keyPassword = "matrixmessenger"
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfigs.findByName("matrix")?.let { signingConfig = it }
+        }
+        debug {
+            signingConfigs.findByName("matrix")?.let { signingConfig = it }
         }
     }
 

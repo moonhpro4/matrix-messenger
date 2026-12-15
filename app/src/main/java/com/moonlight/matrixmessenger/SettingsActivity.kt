@@ -133,6 +133,10 @@ class SettingsActivity : AppCompatActivity() {
         }
 
         findViewById<TextView>(R.id.callSoundsRow).setOnClickListener { chooseCallSounds() }
+        findViewById<TextView>(R.id.updatesRow).apply {
+            text = "Check for updates (version ${BuildConfig.VERSION_NAME})"
+            setOnClickListener { Updater.check(this@SettingsActivity, manual = true) }
+        }
         findViewById<TextView>(R.id.sharedRow).setOnClickListener {
             startActivity(Intent(this, SharedActivity::class.java).putExtra("username", username))
         }
