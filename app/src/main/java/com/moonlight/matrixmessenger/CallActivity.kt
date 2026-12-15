@@ -106,6 +106,8 @@ class CallActivity : AppCompatActivity() {
             showCameraButton(false)
         }
         wireButtonListeners()
+        showToggle(muteButton, micEnabled, "Microphone")
+        showToggle(speakerToggleButton, speakerOn, "Speaker")
 
         if (isIncomingCall) {
             callStatusText.text = "${Avatars.displayName(otherUsername)} is calling..."
@@ -497,7 +499,7 @@ class CallActivity : AppCompatActivity() {
     private fun toggleMute() {
         micEnabled = !micEnabled
         localAudioTrack?.setEnabled(micEnabled)
-        muteButton.alpha = if (micEnabled) 1.0f else 0.4f
+        showToggle(muteButton, micEnabled, "Microphone")
     }
 
     private fun toggleCamera() {
@@ -565,15 +567,17 @@ class CallActivity : AppCompatActivity() {
         }
     }
 
-    // Camera button: white = camera on, black = camera off.
-    private fun showCameraButton(on: Boolean) {
-        cameraToggleButton.alpha = 1.0f
-        cameraToggleButton.setBackgroundColor(if (on) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
-        cameraToggleButton.imageTintList = android.content.res.ColorStateList.valueOf(
+    // Every on/off button: white = on, black = off.
+    private fun showToggle(button: ImageButton, on: Boolean, what: String) {
+        button.alpha = 1.0f
+        button.setBackgroundColor(if (on) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+        button.imageTintList = android.content.res.ColorStateList.valueOf(
             if (on) android.graphics.Color.BLACK else android.graphics.Color.WHITE
         )
-        cameraToggleButton.contentDescription = if (on) "Camera is on, tap to turn off" else "Camera is off, tap to turn on"
+        button.contentDescription = if (on) "$what is on, tap to turn off" else "$what is off, tap to turn on"
     }
+
+    private fun showCameraButton(on: Boolean) = showToggle(cameraToggleButton, on, "Camera")
 
     private fun disableCamera() {
         videoTransceiver?.sender?.setTrack(null, false)
@@ -593,7 +597,7 @@ class CallActivity : AppCompatActivity() {
     private fun toggleSpeaker() {
         speakerOn = !speakerOn
         audioManager.isSpeakerphoneOn = speakerOn
-        speakerToggleButton.alpha = if (speakerOn) 1.0f else 0.4f
+        showToggle(speakerToggleButton, speakerOn, "Speaker")
     }
 
     private fun wireButtonListeners() {

@@ -219,9 +219,9 @@
   #meetUi .mbar button svg { width: 24px; height: 24px; fill: currentColor; }
   #meetUi .mbar button.off { background: #ea4335; }
   #meetUi .mbar button.on { background: #8ab4f8; color: #202124; }
-  /* Camera button everywhere: white = camera on, black = camera off. */
-  #callUi .cbtns button.cam-on, #meetUi .mbar button.cam-on { background: #fff; color: #111; }
-  #callUi .cbtns button.cam-off, #meetUi .mbar button.cam-off { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); }
+  /* Every on/off button in calls and meetings: white = on, black = off. */
+  #callUi .cbtns button.tg-on, #meetUi .mbar button.tg-on { background: #fff; color: #111; }
+  #callUi .cbtns button.tg-off, #meetUi .mbar button.tg-off { background: #000; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.35); }
   #meetUi .mbar button.leave { background: #ea4335; width: 64px; border-radius: 26px; }
   #meetUi .mbar button:disabled { opacity: .35; }
   #meetUi .mbar button .badge { position: absolute; top: 2px; right: 2px; background: #8ab4f8; color: #202124; border-radius: 9px; font-size: 11px; min-width: 18px; height: 18px; display: grid; place-items: center; }
@@ -312,7 +312,7 @@
   <symbol id="i-screen" viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zm-7-3.53v-2.19c-2.78 0-4.61.85-6 2.72.56-2.67 2.11-5.33 6-5.87V7l4 3.73-4 3.74z"/></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></symbol>
-  <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></symbol>
+  <symbol id="i-tg-off" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4l1.4 1.4L7.8 11H20v2H7.8l5.6 5.6L12 20l-8-8 8-8z"/></symbol>
   <symbol id="i-user" viewBox="0 0 212 212"><path fill="#DFE5E7" d="M106 0C47.5 0 0 47.5 0 106s47.5 106 106 106 106-47.5 106-106S164.5 0 106 0z"/><path fill="#FFF" d="M173.6 164.9c-10.4-12.9-24.1-22.4-39.8-27.2 12.8-8.3 21.3-22.7 21.3-39.1 0-25.7-20.8-46.5-46.5-46.5S62.1 72.9 62.1 98.6c0 16.4 8.5 30.8 21.3 39.1-15.7 4.8-29.4 14.3-39.8 27.2 15.6 18.6 39 30.4 65 30.4s49.4-11.8 65-30.4z"/></symbol>
 </svg>
@@ -2035,8 +2035,8 @@ function callButtons(list) {
 function inCallButtons() {
   const camOn = !!(call && call.camTrack);
   callButtons([
-    { id: "mute", icon: call && call.muted ? "i-mic-off" : "i-mic", title: "Mute", cls: call && call.muted ? "off" : "", onclick: toggleMute },
-    { id: "cam", icon: camOn ? "i-video" : "i-cam-off", title: camOn ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)", cls: camOn ? "cam-on" : "cam-off", onclick: toggleCam },
+    { id: "mute", icon: call && call.muted ? "i-mic-off" : "i-mic", title: call && call.muted ? "Microphone is off (tap to turn on)" : "Microphone is on (tap to mute)", cls: call && call.muted ? "tg-off" : "tg-on", onclick: toggleMute },
+    { id: "cam", icon: camOn ? "i-video" : "i-tg-off", title: camOn ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)", cls: camOn ? "tg-on" : "tg-off", onclick: toggleCam },
     { icon: "i-call", title: "Hang up", cls: "red", onclick: () => hangUp() },
   ]);
 }
@@ -2806,7 +2806,7 @@ function openMeet(id) {
     <div class="pre"><div class="tile me"><video autoplay playsinline muted></video><div class="ava">?</div></div>
       <div class="join"><h2 class="mt">Ready to join?</h2><div class="sub" style="opacity:.8">Checking the meeting…</div>
         <input class="nm" placeholder="Your name" maxlength="40">
-        <div class="mbar" style="padding:0"><button class="pmic" title="Microphone"><svg><use href="#i-mic"/></svg></button><button class="pcam" title="Camera"><svg><use href="#i-video"/></svg></button></div>
+        <div class="mbar" style="padding:0"><button class="pmic tg-on" title="Microphone"><svg><use href="#i-mic"/></svg></button><button class="pcam tg-on" title="Camera"><svg><use href="#i-video"/></svg></button></div>
         <button class="bigbtn" disabled>Join now</button>
         <button class="back" style="background:none;border:0;color:#8ab4f8">${me ? "Back to chats" : "Cancel"}</button></div></div>`;
   document.body.appendChild(ui);
@@ -2832,10 +2832,10 @@ function openMeet(id) {
     refreshPreview();
   });
   const refreshPreview = () => {
-    ui.querySelector(".pmic").className = "pmic" + (meet.mic ? "" : " off");
+    ui.querySelector(".pmic").className = "pmic " + (meet.mic ? "tg-on" : "tg-off");
     ui.querySelector(".pmic").innerHTML = `<svg><use href="#${meet.mic ? "i-mic" : "i-mic-off"}"/></svg>`;
-    ui.querySelector(".pcam").className = "pcam " + (meet.cam && meet.camTrack ? "cam-on" : "cam-off");
-    ui.querySelector(".pcam").innerHTML = `<svg><use href="#${meet.cam && meet.camTrack ? "i-video" : "i-cam-off"}"/></svg>`;
+    ui.querySelector(".pcam").className = "pcam " + (meet.cam && meet.camTrack ? "tg-on" : "tg-off");
+    ui.querySelector(".pcam").innerHTML = `<svg><use href="#${meet.cam && meet.camTrack ? "i-video" : "i-tg-off"}"/></svg>`;
     ui.querySelector(".pre video").classList.toggle("hidden", !(meet.cam && meet.camTrack));
     ui.querySelector(".pre .ava").textContent = (nameInput.value.trim() || "?")[0].toUpperCase();
   };
@@ -3003,11 +3003,11 @@ function meetBar() {
   if (!bar) return;
   const canScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && (m.settings.screenShare === "everyone" || m.host);
   const chatOn = m.settings.chat || m.host;
-  bar.innerHTML = `<button data-a="mic" class="${m.mic ? "" : "off"}" title="Microphone"><svg><use href="#${m.mic ? "i-mic" : "i-mic-off"}"/></svg></button>
-    <button data-a="cam" class="${m.cam && m.camTrack ? "cam-on" : "cam-off"}" title="${m.cam && m.camTrack ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)"}"><svg><use href="#${m.cam && m.camTrack ? "i-video" : "i-cam-off"}"/></svg></button>
-    <button data-a="screen" class="${m.screen ? "on" : ""}" title="${canScreen ? "Share your screen" : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? "The host only lets themselves share" : "This device can't share its screen")}" ${canScreen || m.screen ? "" : "disabled"}><svg><use href="#i-screen"/></svg></button>
-    <button data-a="chat" class="${m.panel === "chat" ? "on" : ""}" title="${chatOn ? "Chat" : "The host turned chat off"}" ${chatOn ? "" : "disabled"}><svg><use href="#i-chat"/></svg>${m.unread ? `<span class="badge">${m.unread}</span>` : ""}</button>
-    <button data-a="people" class="${m.panel === "people" ? "on" : ""}" title="People${m.host ? " and host settings" : ""}"><svg><use href="#i-people"/></svg></button>
+  bar.innerHTML = `<button data-a="mic" class="${m.mic ? "tg-on" : "tg-off"}" title="${m.mic ? "Microphone is on (tap to mute)" : "Microphone is off (tap to turn on)"}"><svg><use href="#${m.mic ? "i-mic" : "i-mic-off"}"/></svg></button>
+    <button data-a="cam" class="${m.cam && m.camTrack ? "tg-on" : "tg-off"}" title="${m.cam && m.camTrack ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)"}"><svg><use href="#${m.cam && m.camTrack ? "i-video" : "i-tg-off"}"/></svg></button>
+    <button data-a="screen" class="${m.screen ? "tg-on" : "tg-off"}" title="${canScreen ? "Share your screen" : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? "The host only lets themselves share" : "This device can't share its screen")}" ${canScreen || m.screen ? "" : "disabled"}><svg><use href="#i-screen"/></svg></button>
+    <button data-a="chat" class="${m.panel === "chat" ? "tg-on" : "tg-off"}" title="${chatOn ? "Chat" : "The host turned chat off"}" ${chatOn ? "" : "disabled"}><svg><use href="#i-chat"/></svg>${m.unread ? `<span class="badge">${m.unread}</span>` : ""}</button>
+    <button data-a="people" class="${m.panel === "people" ? "tg-on" : "tg-off"}" title="People${m.host ? " and host settings" : ""}"><svg><use href="#i-people"/></svg></button>
     <button data-a="leave" class="leave" title="Leave the meeting"><svg style="transform:rotate(135deg)"><use href="#i-call"/></svg></button>`;
   bar.querySelectorAll("button").forEach((b) => b.onclick = () => meetAction(b.dataset.a));
 }
