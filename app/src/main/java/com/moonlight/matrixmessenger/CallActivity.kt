@@ -486,10 +486,7 @@ class CallActivity : AppCompatActivity() {
                         when (status?.status) {
                             CallStatus.ANSWERED -> {
                                 stopAllCallSounds()
-                                // Picked up; "Connected" shows once audio and video actually link.
-                                if (peerConnection.connectionState() != PeerConnection.PeerConnectionState.CONNECTED) {
-                                    callStatusText.text = "Connecting..."
-                                }
+                                callStatusText.text = "Connected"
                             }
                             CallStatus.DECLINED, CallStatus.MISSED, CallStatus.ENDED -> {
                                 playHangUpSound()
