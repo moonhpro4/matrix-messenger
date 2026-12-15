@@ -26,12 +26,12 @@ class PushService : FirebaseMessagingService() {
                 "call-end" -> {
                     CallNotifications.stopRinging(applicationContext)
                     Inbox.checkCall(applicationContext, me)
-                    val caller = data["from"]
+                    val caller = data["sender"]
                     if (data["missed"] == "1" && caller != null && !CallActivity.isOpen) {
                         CallNotifications.missed(applicationContext, me, caller, Inbox.nameOf(caller))
                     }
                 }
-                "message" -> Inbox.checkMessages(applicationContext, me, data["from"])
+                "message" -> Inbox.checkMessages(applicationContext, me, data["sender"])
             }
         } catch (e: Exception) {
             // No connection right now: the next push or opening the app catches up.

@@ -1156,12 +1156,22 @@ async function contactInfo(id) {
     [{ label: "Message", value: "chat" }, { label: "OK", value: null, primary: true }]);
   if (go === "chat") openChat(id);
 }
+// Deletes a whole chat for both people, and the files sent in it, for good.
+async function deleteChat(other) {
+  const msgs = await getMessages(me, other).catch(() => []);
+  await fetch(API + "/kv/" + encodeURIComponent(convKey(me, other)), { method: "DELETE" });
+  for (const m of msgs) {
+    const c = parseContent(m.text);
+    if (c.id && /^[a-f0-9]{32}$/.test(c.id)) fetch(API + "/files/" + c.id, { method: "DELETE" }).catch(() => {});
+  }
+}
 async function deleteContact(id) {
   const ok = await dialog("Delete " + displayName(id) + "?",
-    "<p>They'll be removed from your contacts. If they message you again, they'll come back.</p>",
+    "<p>They're removed from your contacts and your chat with them is deleted for good, with its photos, videos and files, for both of you. This can't be undone.</p>",
     [{ label: "Cancel", value: null }, { label: "Delete", value: "yes", danger: true }]);
   if (ok !== "yes") return;
   try {
+    await deleteChat(id);
     const cur = (await listContacts(me)).filter((c) => c !== id);
     await kvPut("contacts:" + prefixOf(me), encodeArray(cur));
     if (peer === id) closeChat();
@@ -2236,7 +2246,14 @@ $("peerMenuBtn").onclick = (e) => {
 $("unblockLink").onclick = (e) => { e.preventDefault(); toggleBlock(false); };
 async function toggleBlock(on) {
   const who = peer;
+  if (on) {
+    const ok = await dialog("Block " + displayName(who) + "?",
+      "<p>They can't reach you, and your chat with them is deleted for good, with its photos, videos and files, for both of you.</p>",
+      [{ label: "Cancel", value: null }, { label: "Block", value: "yes", danger: true }]);
+    if (ok !== "yes") return;
+  }
   try {
+    if (on) await deleteChat(who);
     await setBlocked(me, who, on);
     blocked = on ? blocked.concat([who]) : blocked.filter((x) => x !== who);
     updateBlocked();

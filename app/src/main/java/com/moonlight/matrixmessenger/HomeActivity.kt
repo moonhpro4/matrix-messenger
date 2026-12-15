@@ -437,12 +437,17 @@ class HomeActivity : AppCompatActivity() {
     private fun confirmDeleteContact(identity: String) {
         AlertDialog.Builder(this)
             .setTitle("Delete ${Avatars.displayName(identity)}?")
-            .setMessage("They'll be removed from your contacts. If they message you again, they'll come back.")
+            .setMessage("They're removed from your contacts and your chat with them is deleted for good, with its photos, videos and files, for both of you. This can't be undone.")
             .setPositiveButton("Delete") { _, _ ->
                 lifecycleScope.launch {
                     try {
-                        withContext(Dispatchers.IO) { contactService.removeContact(currentUsername, identity) }
-                        Toast.makeText(this@HomeActivity, "Deleted ${Avatars.displayName(identity)}", Toast.LENGTH_SHORT).show()
+                        withContext(Dispatchers.IO) {
+                            val files = messageService.deleteConversation(currentUsername, identity)
+                            files.forEach { LocalMedia.deleteFromPhone(this@HomeActivity, it) }
+                            contactService.removeContact(currentUsername, identity)
+                        }
+                        MessageNotifications.cancel(this@HomeActivity, identity)
+                        Toast.makeText(this@HomeActivity, "Deleted ${Avatars.displayName(identity)} and your chat", Toast.LENGTH_SHORT).show()
                         loadChats()
                     } catch (e: Exception) {
                         Toast.makeText(this@HomeActivity, "Couldn't delete - check your connection", Toast.LENGTH_SHORT).show()
