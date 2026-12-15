@@ -1,7 +1,22 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window",
-  "windows": ["main"],
-  "permissions": ["core:default"]
+  "description": "The main window, which shows the Matrix web app",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "https://moonhpro4.github.io/*"
+    ]
+  },
+  "permissions": [
+    "core:default",
+    "notification:default",
+    "core:window:allow-request-user-attention",
+    "core:window:allow-set-focus",
+    "core:window:allow-unminimize",
+    "core:window:allow-show",
+    "allow-play-in-vlc"
+  ]
 }

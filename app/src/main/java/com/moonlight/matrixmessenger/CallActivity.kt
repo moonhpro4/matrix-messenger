@@ -155,6 +155,10 @@ class CallActivity : AppCompatActivity() {
 
         remoteVideoView.init(eglBase.eglBaseContext, null)
         localVideoView.init(eglBase.eglBaseContext, null)
+        // Two video surfaces overlap: keep your small preview above the other person's video,
+        // otherwise once both cameras are on Android can draw one over the other and hide it.
+        localVideoView.setZOrderMediaOverlay(true)
+        localVideoView.setMirror(true)
 
         // Includes the TURN relay when our server has one.
         TurnConfig.ensure()
