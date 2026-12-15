@@ -2202,6 +2202,37 @@ function watchVoices(c) {
   requestAnimationFrame(tick);
 }
 
+// A short report on each call (route types and connection states only: no addresses, no
+// passwords), saved on the server so a call that won't connect can be looked into.
+const candKind = (cand) => {
+  const m = / typ (\w+)/.exec(cand || ""), proto = / (udp|tcp) /i.exec(cand || "");
+  return (m ? m[1] : "?") + "/" + (proto ? proto[1].toLowerCase() : "?") + (/\.local /.test(cand || "") ? "/mdns" : "");
+};
+function diag(c, what) {
+  if (!c) return;
+  c.diag = c.diag || { me, peer: c.peer, incoming: !!c.incoming, app: APP_NAME, start: Date.now(), turn: ICE_SERVERS.filter((x) => [].concat(x.urls).some((u) => /^turns?:/.test(u))).length, local: {}, remote: {}, log: [] };
+  if (what) c.diag.log.push(((Date.now() - c.diag.start) / 1000).toFixed(1) + "s " + what);
+  if (c.diag.log.length > 80) c.diag.log.splice(0, 20);
+}
+function saveDiag(c) {
+  if (!c || !c.diag) return;
+  kvPut("calldiag:" + me, JSON.stringify(c.diag)).catch(() => {});
+}
+async function finalDiag(c) {
+  if (!c || !c.diag || !c.pc) return;
+  try {
+    const stats = await c.pc.getStats();
+    stats.forEach((r) => {
+      if (r.type === "candidate-pair" && r.nominated && r.state === "succeeded") {
+        const l = stats.get(r.localCandidateId), rm = stats.get(r.remoteCandidateId);
+        c.diag.route = (l ? l.candidateType + "/" + l.protocol : "?") + " <-> " + (rm ? rm.candidateType + "/" + rm.protocol : "?");
+      }
+    });
+    let pairs = 0, failed = 0;
+    stats.forEach((r) => { if (r.type === "candidate-pair") { pairs++; if (r.state === "failed") failed++; } });
+    c.diag.pairs = pairs + " tried, " + failed + " failed";
+  } catch (e) { /* closed */ }
+}
 function newPeerConnection() {
   // iceCandidatePoolSize: start finding connection routes (and the relay) right away,
   // before the offer/answer, so connecting is quicker.
@@ -2224,7 +2255,14 @@ function newPeerConnection() {
     }
     sending = false;
   };
+  diag(c, "connection created");
+  pc.oniceconnectionstatechange = () => { diag(c, "ice " + pc.iceConnectionState); saveDiag(c); };
+  pc.onicegatheringstatechange = () => diag(c, "gathering " + pc.iceGatheringState);
+  pc.onsignalingstatechange = () => diag(c, "signaling " + pc.signalingState);
+  pc.onicecandidateerror = (e) => diag(c, "route error " + (e.errorCode || "") + " " + String(e.url || "").replace(/\?.*/, "").replace(/^turns?:/, "turn:"));
+  c.timers.push(setInterval(() => saveDiag(c), 3000));
   pc.onicecandidate = (e) => {
+    if (e.candidate && call === c) { const k = candKind(e.candidate.candidate); c.diag.local[k] = (c.diag.local[k] || 0) + 1; }
     if (!e.candidate || call !== c) return;
     waiting.push(JSON.stringify({ sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, candidate: e.candidate.candidate }));
     flush();
@@ -2240,6 +2278,8 @@ function newPeerConnection() {
     v.play().catch(() => {});
   };
   pc.onconnectionstatechange = () => {
+    diag(c, "connection " + pc.connectionState);
+    if (pc.connectionState === "connected") finalDiag(c).then(() => saveDiag(c));
     if (call !== c) return;
     if (pc.connectionState === "connected") connected();
     if (pc.connectionState === "failed") endCall("Couldn't connect the call", true);
@@ -2289,6 +2329,7 @@ function pollIce() {
       const k = cand.candidate + "|" + cand.sdpMid;
       if (c.seenIce.has(k)) continue;
       c.seenIce.add(k);
+      if (c.diag) { const kk = candKind(cand.candidate); c.diag.remote[kk] = (c.diag.remote[kk] || 0) + 1; }
       c.pc.addIceCandidate({ candidate: cand.candidate, sdpMid: cand.sdpMid, sdpMLineIndex: Number(cand.sdpMLineIndex) }).catch(() => {});
     }
   }, 3000);
@@ -2338,7 +2379,8 @@ async function startCall(video) {
     if (call !== c || c.pc.remoteDescription) return;
     const sdp = await kvGet("call-answer:" + me).catch(() => null);
     if (sdp && call === c && !c.pc.remoteDescription) {
-      c.pc.setRemoteDescription({ type: "answer", sdp }).catch(() => {});
+      diag(c, "got answer");
+      c.pc.setRemoteDescription({ type: "answer", sdp }).catch((e) => diag(c, "answer rejected: " + e.message));
       if (!c.connectedAt) setCallStatusText("Connecting…");
     }
   }, 1500);
@@ -2428,6 +2470,7 @@ async function answerCall(video) {
     if (c.pc.signalingState !== "stable" && c.pc.signalingState !== "have-remote-offer") return;
     lastOffer = sdp;
     try {
+      diag(c, "got offer");
       await c.pc.setRemoteDescription({ type: "offer", sdp });
       // Send on the lines the caller offered (two-way), with whatever we have.
       for (const t of c.pc.getTransceivers()) {
@@ -2441,6 +2484,7 @@ async function answerCall(video) {
       const answer = await c.pc.createAnswer();
       await c.pc.setLocalDescription(answer);
       await kvPut("call-answer:" + c.peer, answer.sdp);
+      diag(c, "answer sent");
     } catch (e) { lastOffer = ""; }
   };
   // Quickly until we've answered, then every 2s in case they send a new offer.
@@ -2471,7 +2515,8 @@ function endCall(message, withSound) {
   clearInterval(c.clock);
   clearTimeout(c.dropTimer);
   if (c.sound) c.sound.pause();
-  if (c.pc) try { c.pc.close(); } catch (e) { /* ignore */ }
+  if (c.diag) { diag(c, "ended" + (message ? ": " + message : "")); finalDiag(c).finally(() => saveDiag(c)); }
+  if (c.pc) setTimeout(() => { try { c.pc.close(); } catch (e) { /* ignore */ } }, 300);
   if (c.local) c.local.getTracks().forEach((t) => t.stop());
   if (c.camTrack) c.camTrack.stop();
   if (c.audioCtx) c.audioCtx.close().catch(() => {});
