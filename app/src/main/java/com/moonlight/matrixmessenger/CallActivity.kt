@@ -34,6 +34,8 @@ class CallActivity : AppCompatActivity() {
     private lateinit var localVideoView: SurfaceViewRenderer
     private lateinit var muteButton: ImageButton
     private lateinit var cameraToggleButton: ImageButton
+    private lateinit var switchCameraButton: ImageButton
+    private var usingFrontCamera = true
     private lateinit var speakerToggleButton: ImageButton
     private lateinit var hangUpButton: ImageButton
     private lateinit var callStatusText: TextView
@@ -137,6 +139,7 @@ class CallActivity : AppCompatActivity() {
         localVideoView = findViewById(R.id.localVideoView)
         muteButton = findViewById(R.id.muteButton)
         cameraToggleButton = findViewById(R.id.cameraToggleButton)
+        switchCameraButton = findViewById(R.id.switchCameraButton)
         speakerToggleButton = findViewById(R.id.speakerToggleButton)
         hangUpButton = findViewById(R.id.hangUpButton)
         callStatusText = findViewById(R.id.callStatusText)
@@ -527,6 +530,12 @@ class CallActivity : AppCompatActivity() {
         }
 
         cameraCapturer = cameraEnumerator.createCapturer(frontCameraName, null)
+        usingFrontCamera = cameraEnumerator.isFrontFacing(frontCameraName)
+        localVideoView.setMirror(usingFrontCamera)
+        // The flip button only shows when this phone has both a front and a back camera.
+        val names = cameraEnumerator.deviceNames
+        val hasBoth = names.any { cameraEnumerator.isFrontFacing(it) } && names.any { cameraEnumerator.isBackFacing(it) }
+        switchCameraButton.visibility = if (hasBoth) android.view.View.VISIBLE else android.view.View.GONE
 
         val newVideoSource = peerConnectionFactory.createVideoSource(false)
         videoSource = newVideoSource
@@ -579,7 +588,33 @@ class CallActivity : AppCompatActivity() {
 
     private fun showCameraButton(on: Boolean) = showToggle(cameraToggleButton, on, "Camera")
 
+    // Front <-> back camera, without interrupting the call.
+    private fun switchCamera() {
+        val capturer = cameraCapturer ?: return
+        val enumerator = Camera2Enumerator(this)
+        val target = enumerator.deviceNames.firstOrNull {
+            if (usingFrontCamera) enumerator.isBackFacing(it) else enumerator.isFrontFacing(it)
+        } ?: return
+        switchCameraButton.isEnabled = false
+        capturer.switchCamera(object : CameraVideoCapturer.CameraSwitchHandler {
+            override fun onCameraSwitchDone(isFrontCamera: Boolean) {
+                runOnUiThread {
+                    usingFrontCamera = isFrontCamera
+                    localVideoView.setMirror(isFrontCamera)
+                    switchCameraButton.isEnabled = true
+                }
+            }
+            override fun onCameraSwitchError(error: String?) {
+                runOnUiThread {
+                    switchCameraButton.isEnabled = true
+                    Toast.makeText(this@CallActivity, "Couldn't switch camera", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }, target)
+    }
+
     private fun disableCamera() {
+        if (::switchCameraButton.isInitialized) switchCameraButton.visibility = android.view.View.GONE
         videoTransceiver?.sender?.setTrack(null, false)
         try { cameraCapturer?.stopCapture() } catch (e: Exception) { }
         cameraCapturer?.dispose()
@@ -603,6 +638,7 @@ class CallActivity : AppCompatActivity() {
     private fun wireButtonListeners() {
         muteButton.setOnClickListener { toggleMute() }
         cameraToggleButton.setOnClickListener { toggleCamera() }
+        switchCameraButton.setOnClickListener { switchCamera() }
         speakerToggleButton.setOnClickListener { toggleSpeaker() }
         hangUpButton.setOnClickListener { hangUp() }
     }

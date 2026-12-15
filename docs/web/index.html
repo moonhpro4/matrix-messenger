@@ -184,8 +184,9 @@
   #callUi .cinfo img { transition: box-shadow .08s linear; box-shadow: 0 0 0 calc(var(--talk, 0) * 14px) rgba(255,255,255,.35); }
   #callUi .talking { font-size: 13px; opacity: 0; transition: opacity .2s; margin-top: 6px; }
   #callUi .talking.on { opacity: .9; }
-  #callUi .meter { position: absolute; bottom: 112px; left: 50%; transform: translateX(-50%); z-index: 2; display: flex; align-items: center; gap: 8px; font-size: 12px; opacity: .85; }
-  #callUi .meter i { display: block; width: 90px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #callUi video.local.back { transform: none; }
+  #callUi .meter { position: absolute; bottom: 112px; left: 16px; z-index: 3; display: flex; align-items: center; gap: 6px; font-size: 12px; opacity: .85; background: rgba(0,0,0,.35); padding: 5px 9px; border-radius: 14px; }
+  #callUi .meter i { display: block; width: 56px; height: 5px; border-radius: 3px; background: rgba(255,255,255,.25); overflow: hidden; }
   #callUi .meter i b { display: block; height: 100%; width: 0; background: #69F0AE; transition: width .08s linear; }
   #callUi.has-video .cinfo { position: absolute; top: 16px; left: 16px; margin: 0; text-align: left; }
   #callUi.has-video .cinfo img { display: none; }
@@ -210,7 +211,26 @@
   #meetUi .tile.speaking { border-color: #8ab4f8; }
   #meetUi .tile video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; }
   #meetUi .tile video.contain { object-fit: contain; }
-  #meetUi .tile.me video:not(.contain) { transform: scaleX(-1); }
+  #meetUi .tile.me video:not(.contain):not(.back) { transform: scaleX(-1); }
+  #meetUi .grid .tile { cursor: pointer; }
+  /* One person big (a shared screen, or whoever you tapped), everyone else in a strip. */
+  #meetUi .grid.spot { grid-template-columns: minmax(0, 1fr) 200px !important; align-content: stretch; }
+  #meetUi .grid.spot .tile.big { grid-column: 1; aspect-ratio: auto; height: 100%; min-height: 0; }
+  #meetUi .grid.spot .tile:not(.big) { grid-column: 2; }
+  @media (max-width: 700px), (orientation: portrait) {
+    #meetUi .grid.spot { grid-template-columns: repeat(var(--k, 1), minmax(0, 1fr)) !important; grid-template-rows: minmax(0, 1fr) auto !important; }
+    #meetUi .grid.spot .tile.big { grid-column: 1 / -1 !important; grid-row: 1 !important; }
+    #meetUi .grid.spot .tile:not(.big) { grid-column: auto; grid-row: 2; aspect-ratio: auto; height: 96px; }
+    #meetUi .grid.spot .tile:not(.big) .ava { width: 44px; height: 44px; font-size: 20px; }
+    #meetUi .grid.spot .tile:not(.big) .nm { left: 4px; bottom: 4px; right: 4px; font-size: 11px; padding: 2px 6px; display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    #meetUi .grid.spot .tile:not(.big) .nm svg { display: none; }
+  }
+  #meetUi .tile .tbtns { position: absolute; top: 8px; right: 8px; z-index: 3; display: none; gap: 6px; }
+  #meetUi .tile.big .tbtns { display: flex; }
+  #meetUi .tile .tbtns button { width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(0,0,0,.6); color: #fff; display: grid; place-items: center; cursor: pointer; }
+  #meetUi .tile .tbtns svg { width: 22px; height: 22px; fill: currentColor; }
+  #meetUi .tile:fullscreen { border: 0; border-radius: 0; }
+  #meetUi .tile:fullscreen video { object-fit: contain; }
   #meetUi .tile .ava { width: 84px; height: 84px; border-radius: 50%; background: #8e24aa; display: grid; place-items: center; font-size: 36px; font-weight: 500; z-index: 1; }
   #meetUi .tile .nm { position: absolute; left: 10px; bottom: 8px; z-index: 2; font-size: 13px; background: rgba(0,0,0,.5); padding: 3px 8px; border-radius: 6px; display: flex; gap: 6px; align-items: center; }
   #meetUi .tile .nm svg { width: 14px; height: 14px; fill: #f28b82; }
@@ -312,7 +332,10 @@
   <symbol id="i-screen" viewBox="0 0 24 24"><path d="M20 18c1.1 0 1.99-.9 1.99-2L22 6c0-1.11-.9-2-2-2H4c-1.11 0-2 .89-2 2v10c0 1.1.89 2 2 2H0v2h24v-2h-4zm-7-3.53v-2.19c-2.78 0-4.61.85-6 2.72.56-2.67 2.11-5.33 6-5.87V7l4 3.73-4 3.74z"/></symbol>
   <symbol id="i-people" viewBox="0 0 24 24"><path d="M16 11c1.66 0 2.99-1.34 2.99-3S17.66 5 16 5c-1.66 0-3 1.34-3 3s1.34 3 3 3zm-8 0c1.66 0 2.99-1.34 2.99-3S9.66 5 8 5C6.34 5 5 6.34 5 8s1.34 3 3 3zm0 2c-2.33 0-7 1.17-7 3.5V19h14v-2.5c0-2.33-4.67-3.5-7-3.5zm8 0c-.29 0-.62.02-.97.05 1.16.84 1.97 1.97 1.97 3.45V19h6v-2.5c0-2.33-4.67-3.5-7-3.5z"/></symbol>
   <symbol id="i-share" viewBox="0 0 24 24"><path d="M18 16.08c-.76 0-1.44.3-1.96.77L8.91 12.7c.05-.23.09-.46.09-.7s-.04-.47-.09-.7l7.05-4.11c.54.5 1.25.81 2.04.81 1.66 0 3-1.34 3-3s-1.34-3-3-3-3 1.34-3 3c0 .24.04.47.09.7L8.04 9.81C7.5 9.31 6.79 9 6 9c-1.66 0-3 1.34-3 3s1.34 3 3 3c.79 0 1.5-.31 2.04-.81l7.12 4.16c-.05.21-.08.43-.08.65 0 1.61 1.31 2.92 2.92 2.92 1.61 0 2.92-1.31 2.92-2.92s-1.31-2.92-2.92-2.92z"/></symbol>
-  <symbol id="i-tg-off" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M16 7h-1l-1-1h-4L9 7H8c-1.1 0-2 .9-2 2v6c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V9c0-1.1-.9-2-2-2zm-4 7c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zM8.57.51l4.48 4.48V2.04c4.72.47 8.48 4.23 8.95 8.95h2C23.34 3.02 15.49-1.59 8.57.51zm2.38 21.45c-4.72-.47-8.48-4.23-8.95-8.95H0c.66 7.97 8.51 12.58 15.43 10.48l-4.48-4.48v2.95z"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></symbol>
+  <symbol id="i-shrink" viewBox="0 0 24 24"><path d="M5 16h3v3h2v-5H5v2zm3-8H5v2h5V5H8v3zm6 11h2v-3h3v-2h-5v5zm2-11V5h-2v5h5V8h-3z"/></symbol>
+  <symbol id="i-cam-off" viewBox="0 0 24 24"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="M12 4l1.4 1.4L7.8 11H20v2H7.8l5.6 5.6L12 20l-8-8 8-8z"/></symbol>
   <symbol id="i-user" viewBox="0 0 212 212"><path fill="#DFE5E7" d="M106 0C47.5 0 0 47.5 0 106s47.5 106 106 106 106-47.5 106-106S164.5 0 106 0z"/><path fill="#FFF" d="M173.6 164.9c-10.4-12.9-24.1-22.4-39.8-27.2 12.8-8.3 21.3-22.7 21.3-39.1 0-25.7-20.8-46.5-46.5-46.5S62.1 72.9 62.1 98.6c0 16.4 8.5 30.8 21.3 39.1-15.7 4.8-29.4 14.3-39.8 27.2 15.6 18.6 39 30.4 65 30.4s49.4-11.8 65-30.4z"/></symbol>
 </svg>
@@ -2032,11 +2055,65 @@ function callButtons(list) {
     box.appendChild(el);
   }
 }
+// ---------- switching cameras (front/back, or another webcam) ----------
+let camCount = -1;
+async function countCams() {
+  try { camCount = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput").length; } catch (e) { camCount = 0; }
+  return camCount;
+}
+const isBackCam = (track) => !!track && (track.getSettings ? track.getSettings().facingMode === "environment" : false);
+// Opens the other camera. Phones can't open two at once, so the old one stops first.
+// Returns { track, switched }: track is null if no camera could be opened.
+async function otherCamTrack(old) {
+  const set = old && old.getSettings ? old.getSettings() : {};
+  const size = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  let want;
+  if (set.facingMode === "user" || set.facingMode === "environment") {
+    want = { ...size, facingMode: { exact: set.facingMode === "user" ? "environment" : "user" } };
+  } else {
+    const cams = (await navigator.mediaDevices.enumerateDevices().catch(() => [])).filter((d) => d.kind === "videoinput");
+    if (cams.length < 2) return { track: old, switched: false };
+    const i = cams.findIndex((d) => d.deviceId === set.deviceId);
+    want = { ...size, deviceId: { exact: cams[(i + 1) % cams.length].deviceId } };
+  }
+  if (old) old.stop();
+  try { return { track: (await navigator.mediaDevices.getUserMedia({ video: want })).getVideoTracks()[0], switched: true }; }
+  catch (e) {
+    try { return { track: (await navigator.mediaDevices.getUserMedia({ video: set.deviceId ? { ...size, deviceId: { exact: set.deviceId } } : size })).getVideoTracks()[0], switched: false }; }
+    catch (x) { return { track: null, switched: false }; }
+  }
+}
+async function flipCam() {
+  const c = call;
+  if (!c || !c.camTrack || c.flipping) return;
+  c.flipping = true;
+  const old = c.camTrack, r = await otherCamTrack(old);
+  c.flipping = false;
+  if (call !== c) { if (r.track && r.track !== old) r.track.stop(); return; }
+  if (r.track === old) return toast("No other camera found.");
+  c.local.removeTrack(old);
+  const t = videoTransceiver(c.pc);
+  if (!r.track) {
+    c.camTrack = null;
+    if (t) t.sender.replaceTrack(null).catch(() => {});
+    document.querySelector("#callUi video.local")?.classList.add("hidden");
+    inCallButtons();
+    return toast("Couldn't switch camera.");
+  }
+  c.camTrack = r.track;
+  c.local.addTrack(r.track);
+  if (t) await t.sender.replaceTrack(r.track).catch(() => {});
+  const v = document.querySelector("#callUi video.local");
+  if (v) { v.srcObject = null; showLocal(c.local); v.classList.toggle("back", isBackCam(r.track)); }
+  if (!r.switched) toast("Couldn't switch camera.");
+}
 function inCallButtons() {
   const camOn = !!(call && call.camTrack);
+  if (camOn && camCount < 0) { camCount = 0; countCams().then(() => { if (call && call.camTrack) inCallButtons(); }); }
   callButtons([
     { id: "mute", icon: call && call.muted ? "i-mic-off" : "i-mic", title: call && call.muted ? "Microphone is off (tap to turn on)" : "Microphone is on (tap to mute)", cls: call && call.muted ? "tg-off" : "tg-on", onclick: toggleMute },
-    { id: "cam", icon: camOn ? "i-video" : "i-tg-off", title: camOn ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)", cls: camOn ? "tg-on" : "tg-off", onclick: toggleCam },
+    { id: "cam", icon: camOn ? "i-video" : "i-cam-off", title: camOn ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)", cls: camOn ? "tg-on" : "tg-off", onclick: toggleCam },
+    ...(camOn && camCount > 1 ? [{ id: "flip", icon: "i-flip", title: "Switch camera", cls: "", onclick: flipCam }] : []),
     { icon: "i-call", title: "Hang up", cls: "red", onclick: () => hangUp() },
   ]);
 }
@@ -2835,7 +2912,7 @@ function openMeet(id) {
     ui.querySelector(".pmic").className = "pmic " + (meet.mic ? "tg-on" : "tg-off");
     ui.querySelector(".pmic").innerHTML = `<svg><use href="#${meet.mic ? "i-mic" : "i-mic-off"}"/></svg>`;
     ui.querySelector(".pcam").className = "pcam " + (meet.cam && meet.camTrack ? "tg-on" : "tg-off");
-    ui.querySelector(".pcam").innerHTML = `<svg><use href="#${meet.cam && meet.camTrack ? "i-video" : "i-tg-off"}"/></svg>`;
+    ui.querySelector(".pcam").innerHTML = `<svg><use href="#${meet.cam && meet.camTrack ? "i-video" : "i-cam-off"}"/></svg>`;
     ui.querySelector(".pre video").classList.toggle("hidden", !(meet.cam && meet.camTrack));
     ui.querySelector(".pre .ava").textContent = (nameInput.value.trim() || "?")[0].toUpperCase();
   };
@@ -2882,6 +2959,22 @@ async function setMeetCam(on) {
   if (m.camTrack) m.camTrack.enabled = on;
   if (!on && m.camTrack) { m.camTrack.stop(); m.local.removeTrack(m.camTrack); m.camTrack = null; }
   if (!m.screen) for (const p of m.peers.values()) meetVideoSender(p)?.replaceTrack(on ? m.camTrack : null).catch(() => {});
+}
+async function flipMeetCam() {
+  const m = meet;
+  if (!m || !m.camTrack || m.flipping) return;
+  m.flipping = true;
+  const old = m.camTrack, r = await otherCamTrack(old);
+  m.flipping = false;
+  if (meet !== m) { if (r.track && r.track !== old) r.track.stop(); return; }
+  if (r.track === old) return toast("No other camera found.");
+  m.local.removeTrack(old);
+  m.camTrack = r.track;
+  if (r.track) m.local.addTrack(r.track); else m.cam = false;
+  if (!m.screen) for (const p of m.peers.values()) meetVideoSender(p)?.replaceTrack(r.track).catch(() => {});
+  if (!r.switched) toast("Couldn't switch camera.");
+  meetGrid(); meetBar();
+  if (!r.track) sendMeetState();
 }
 const meetVideoSender = (p) => { const t = p.pc && p.pc.getTransceivers().find((x) => x.receiver.track && x.receiver.track.kind === "video"); return t && t.sender; };
 
@@ -3004,7 +3097,8 @@ function meetBar() {
   const canScreen = !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && (m.settings.screenShare === "everyone" || m.host);
   const chatOn = m.settings.chat || m.host;
   bar.innerHTML = `<button data-a="mic" class="${m.mic ? "tg-on" : "tg-off"}" title="${m.mic ? "Microphone is on (tap to mute)" : "Microphone is off (tap to turn on)"}"><svg><use href="#${m.mic ? "i-mic" : "i-mic-off"}"/></svg></button>
-    <button data-a="cam" class="${m.cam && m.camTrack ? "tg-on" : "tg-off"}" title="${m.cam && m.camTrack ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)"}"><svg><use href="#${m.cam && m.camTrack ? "i-video" : "i-tg-off"}"/></svg></button>
+    <button data-a="cam" class="${m.cam && m.camTrack ? "tg-on" : "tg-off"}" title="${m.cam && m.camTrack ? "Camera is on (tap to turn off)" : "Camera is off (tap to turn on)"}"><svg><use href="#${m.cam && m.camTrack ? "i-video" : "i-cam-off"}"/></svg></button>
+    ${m.cam && m.camTrack && !m.screen && camCount > 1 ? '<button data-a="flip" title="Switch camera"><svg><use href="#i-flip"/></svg></button>' : ""}
     <button data-a="screen" class="${m.screen ? "tg-on" : "tg-off"}" title="${canScreen ? "Share your screen" : (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia ? "The host only lets themselves share" : "This device can't share its screen")}" ${canScreen || m.screen ? "" : "disabled"}><svg><use href="#i-screen"/></svg></button>
     <button data-a="chat" class="${m.panel === "chat" ? "tg-on" : "tg-off"}" title="${chatOn ? "Chat" : "The host turned chat off"}" ${chatOn ? "" : "disabled"}><svg><use href="#i-chat"/></svg>${m.unread ? `<span class="badge">${m.unread}</span>` : ""}</button>
     <button data-a="people" class="${m.panel === "people" ? "tg-on" : "tg-off"}" title="People${m.host ? " and host settings" : ""}"><svg><use href="#i-people"/></svg></button>
@@ -3014,7 +3108,8 @@ function meetBar() {
 async function meetAction(a) {
   const m = meet;
   if (a === "mic") { m.mic = !m.mic; m.local.getAudioTracks().forEach((t) => t.enabled = m.mic); }
-  if (a === "cam") await setMeetCam(!(m.cam && m.camTrack));
+  if (a === "cam") { await setMeetCam(!(m.cam && m.camTrack)); if (m.cam && m.camTrack && camCount < 0) { camCount = 0; countCams().then(() => meet && meetBar()); } }
+  if (a === "flip") await flipMeetCam();
   if (a === "screen") { if (m.screen) stopScreen(); else await startScreen(); }
   if (a === "chat" || a === "people") { m.panel = m.panel === a ? null : a; if (a === "chat") m.unread = 0; showPanel(m.panel); }
   if (a === "leave") {
@@ -3068,10 +3163,72 @@ function meetGrid() {
       t = document.createElement("div");
       t.className = "tile" + (p.self ? " me" : "");
       t.id = "t-" + p.id;
-      t.innerHTML = `<video autoplay playsinline ${p.self ? "muted" : ""}></video><div class="ava"></div><div class="nm"></div>`;
+      t.innerHTML = `<video autoplay playsinline ${p.self ? "muted" : ""}></video><div class="ava"></div><div class="nm"></div>
+        <div class="tbtns">${document.fullscreenEnabled && !window.MatrixAndroid ? '<button data-t="full" title="Full screen"><svg><use href="#i-full"/></svg></button>' : ""}<button data-t="shrink" title="Make small again"><svg><use href="#i-shrink"/></svg></button></div>`;
+      t.onclick = (e) => {
+        const b = e.target.closest && e.target.closest("[data-t]");
+        if (b && b.dataset.t === "full") { e.stopPropagation(); return document.fullscreenElement ? document.exitFullscreen() : t.requestFullscreen().catch(() => {}); }
+        if (document.fullscreenElement) return;
+        meetTapTile(p.id);
+      };
       grid.appendChild(t);
     }
     if (p.self) updateSelfTile(t); else updateTile(p);
+  }
+  meetLayout();
+}
+window.addEventListener("resize", () => { if (meet) meetLayout(); });
+// Who is shown big: the tile you tapped, otherwise someone sharing their screen
+// (unless you made that one small). Null means the normal grid.
+function meetSpot() {
+  const m = meet;
+  if (!m || m.peers.size === 0) return null;
+  if (m.pinned && (m.pinned === "me" || m.peers.has(m.pinned))) return m.pinned;
+  m.pinned = null;
+  m.shrunk = m.shrunk || new Set();
+  for (const id of [...m.shrunk]) if (!m.peers.get(id)?.screen) m.shrunk.delete(id);
+  for (const p of m.peers.values()) if (p.screen && !m.shrunk.has(p.id)) return p.id;
+  return null;
+}
+function meetTapTile(id) {
+  const m = meet;
+  if (!m) return;
+  const spot = meetSpot();
+  m.shrunk = m.shrunk || new Set();
+  if (spot === id) { m.pinned = null; if (id !== "me" && m.peers.get(id)?.screen) m.shrunk.add(id); }
+  else { m.pinned = id; m.shrunk.delete(id); }
+  meetLayout();
+}
+function meetLayout() {
+  const m = meet, grid = document.querySelector("#meetUi .grid");
+  if (!m || !grid) return;
+  const spot = meetSpot(), tiles = Array.from(grid.querySelectorAll(".tile"));
+  grid.classList.toggle("spot", !!spot);
+  // Normal grid: the biggest tile size that fits everyone on screen (no overlapping).
+  if (!spot && tiles.length) {
+    const gap = 10, W = grid.clientWidth - 20, H = grid.clientHeight - 20, n = tiles.length;
+    let best = { w: 0, cols: 1 };
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols);
+      const w = Math.min((W - (cols - 1) * gap) / cols, ((H - (rows - 1) * gap) / rows) * 1.6);
+      if (w > best.w) best = { w, cols };
+    }
+    const w = Math.max(80, Math.floor(best.w));
+    grid.style.gridTemplateColumns = `repeat(${best.cols}, ${w}px)`;
+    grid.style.gridAutoRows = Math.floor(w / 1.6) + "px";
+    grid.style.justifyContent = "center";
+  } else {
+    grid.style.gridAutoRows = "";
+    grid.style.justifyContent = "";
+  }
+  const k = Math.max(1, tiles.length - 1);
+  grid.style.setProperty("--k", k);
+  grid.style.gridTemplateRows = spot ? `repeat(${k}, auto) minmax(0, 1fr)` : "";
+  for (const t of tiles) {
+    const big = !!spot && t.id === "t-" + spot;
+    t.classList.toggle("big", big);
+    t.style.gridRow = big ? `1 / span ${k + 1}` : "";
+    t.title = big ? "Tap to make small again" : "Tap to make big";
   }
 }
 function updateSelfTile(t) {
@@ -3080,6 +3237,7 @@ function updateSelfTile(t) {
   if (showing) { const s = new MediaStream([showing]); if (!v.srcObject || v.srcObject.getVideoTracks()[0] !== showing) v.srcObject = s; }
   v.classList.toggle("hidden", !showing);
   v.classList.toggle("contain", !!m.screen);
+  v.classList.toggle("back", !m.screen && isBackCam(m.camTrack));
   t.querySelector(".ava").classList.toggle("hidden", !!showing);
   t.querySelector(".ava").textContent = (m.name || "?")[0].toUpperCase();
   t.querySelector(".nm").innerHTML = (m.mic ? "" : '<svg><use href="#i-mic-off"/></svg>') + esc(m.name + " (you)" + (m.screen ? " · presenting" : ""));
@@ -3096,6 +3254,7 @@ function updateTile(p) {
   t.querySelector(".ava").classList.toggle("hidden", !!video);
   t.querySelector(".ava").textContent = (p.name || "?")[0].toUpperCase();
   t.querySelector(".nm").innerHTML = (p.mic ? "" : '<svg><use href="#i-mic-off"/></svg>') + esc((p.name || "Guest") + (p.host ? " (host)" : "") + (p.screen ? " · presenting" : ""));
+  if (p.wasScreen !== !!p.screen) { p.wasScreen = !!p.screen; meetLayout(); }
 }
 // A blue border around whoever is talking.
 function watchMeetVoice(p) {

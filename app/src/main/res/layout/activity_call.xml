@@ -17,6 +17,21 @@
         android:layout_alignParentEnd="true"
         android:layout_margin="16dp" />
 
+    <!-- Flip between the front and back camera (only on phones that have both). -->
+    <ImageButton
+        android:id="@+id/switchCameraButton"
+        android:layout_width="40dp"
+        android:layout_height="40dp"
+        android:layout_alignBottom="@id/localVideoView"
+        android:layout_alignEnd="@id/localVideoView"
+        android:layout_margin="6dp"
+        android:background="@drawable/bg_round_dark"
+        android:contentDescription="Switch between front and back camera"
+        android:padding="8dp"
+        android:scaleType="fitCenter"
+        android:src="@android:drawable/ic_menu_rotate"
+        android:visibility="gone" />
+
     <TextView
         android:id="@+id/callStatusText"
         android:layout_width="wrap_content"
