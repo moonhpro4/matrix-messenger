@@ -125,7 +125,17 @@
   .file.audio .ext .at { position: absolute; bottom: 6px; left: 0; right: 0; text-align: center; font-size: 9px; font-weight: 700; }
   .file .fname { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
   .file .fsize { font-size: 12px; color: var(--dim); }
-  .file audio { display: block; width: 260px; margin-top: 6px; height: 32px; }
+  .mp { width: 280px; max-width: 100%; margin-top: 6px; }
+  .mp .mprow { display: flex; align-items: center; gap: 8px; }
+  .mp .mpp { width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: var(--accent); display: grid; place-items: center; cursor: pointer; }
+  .mp .mpp svg { width: 22px; height: 22px; fill: #fff; }
+  .mp input[type=range] { flex: 1; min-width: 0; accent-color: var(--accent); }
+  .mp .mpinfo { display: flex; align-items: center; gap: 2px; font-size: 12px; color: var(--dim); margin-top: 2px; padding-left: 4px; }
+  .mp .mpt { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .mp .mpinfo button { flex: none; white-space: nowrap; background: none; border: 0; color: var(--accent); font-size: 12px; font-weight: 600; padding: 2px 6px; cursor: pointer; border-radius: 4px; }
+  .mp .mpinfo button:hover { background: rgba(127,127,127,.15); }
+  .mp .mperr { font-size: 13px; color: var(--dim); }
+  .mp .mperr button { margin: 6px 8px 0 0; background: none; border: 1px solid var(--accent); color: var(--accent); border-radius: 4px; padding: 5px 10px; cursor: pointer; }
   .vthumb { position: relative; width: 300px; max-width: 100%; aspect-ratio: 16/10; background: #000; border-radius: 8px; overflow: hidden; cursor: pointer; display: block; }
   .vthumb video { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
   .vthumb .vplay { position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 50%; background: rgba(0,0,0,.55); display: grid; place-items: center; }
@@ -148,7 +158,7 @@
   #player .pbig svg { width: 40px; height: 40px; fill: #fff; }
   #player.idle .ptop, #player.idle .pbot, #player.idle .pbig { opacity: 0; transition: opacity .3s; }
   #player .perr { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: #fff; text-align: center; }
-  #player .perr a { color: #fff; display: inline-block; margin-top: 12px; border: 1px solid #fff; border-radius: 4px; padding: 8px 14px; text-decoration: none; }
+  #player .perr a, #player .perr button { color: #fff; background: none; font-size: 14px; cursor: pointer; margin-left: 6px; margin-right: 6px; display: inline-block; margin-top: 12px; border: 1px solid #fff; border-radius: 4px; padding: 8px 14px; text-decoration: none; }
   .dialog.admin { max-width: 640px; height: min(86vh, 760px); display: flex; flex-direction: column; padding: 0; overflow: hidden; }
   .adm-head { display: flex; align-items: center; gap: 10px; background: var(--header); color: #fff; padding: 12px 14px; }
   .adm-head h3 { margin: 0; flex: 1; font-size: 18px; }
@@ -1094,13 +1104,36 @@ async function refreshList() {
 // ---------- notifications (browser and desktop app) ----------
 const lastNotified = new Map();   // contact -> newest message time we've seen
 let notifyPrimed = false;
+// In the desktop app, notifications and the window come from the app itself (Tauri).
+const TAURI = DESKTOP && window.__TAURI__ ? window.__TAURI__ : null;
+let desktopNotifyOk = null;
+async function desktopNotify(title, body) {
+  const n = TAURI && TAURI.notification;
+  if (!n) return false;
+  try {
+    if (desktopNotifyOk === null) desktopNotifyOk = (await n.isPermissionGranted()) || (await n.requestPermission()) === "granted";
+    if (desktopNotifyOk) n.sendNotification({ title, body });
+  } catch (e) { /* fall back to nothing */ }
+  return true;
+}
+// Flash the taskbar (or bounce the Dock), and for calls bring the window to the front.
+function desktopAttention(bringToFront) {
+  try {
+    const w = TAURI && TAURI.window && TAURI.window.getCurrentWindow();
+    if (!w) return;
+    if (bringToFront) { w.unminimize().catch(() => {}); w.show().catch(() => {}); w.setFocus().catch(() => {}); }
+    w.requestUserAttention(bringToFront ? 1 : 2).catch(() => {});
+  } catch (e) { /* older app */ }
+}
 function canNotify() { return "Notification" in window && Notification.permission === "granted"; }
 function askNotifyOnce() {
+  if (TAURI && TAURI.notification) return;
   if (!("Notification" in window) || Notification.permission !== "default") return;
   // Browsers only allow asking after a click.
   document.addEventListener("click", () => Notification.requestPermission().catch(() => {}), { once: true });
 }
 function notify(title, body, tag, icon, onClick) {
+  if (TAURI && TAURI.notification) { desktopNotify(title, body); desktopAttention(tag === "call"); return; }
   if (!canNotify()) return;
   try {
     const n = new Notification(title, { body, tag, icon, renotify: true });
@@ -1391,7 +1424,7 @@ function bubble(m, out) {
       return `<div class="bub"><a class="file${audio ? " audio" : ""}" href="${fileUrl(c.id)}" target="_blank" rel="noopener" data-file="${esc(c.id)}">
         <div class="ext">${audio ? '<svg width="20" height="20" style="fill:#fff"><use href="#i-mic"/></svg>' : esc(extOf(c.name))}</div>
         <div><div class="fname">${esc(c.name)}</div><div class="fsize">${fmtSize(c.size)} · ${esc(extOf(c.name).toUpperCase())}</div></div></a>
-        ${audio ? `<audio controls preload="none" src="${fileUrl(c.id)}"></audio>` : ""}
+        ${audio ? musicHtml(fileUrl(c.id), c.name) : ""}
         <div class="gone hidden">${goneText(out)}</div>${metaHtml(m, true)}</div>`;
     }
   }
@@ -1450,37 +1483,12 @@ function wireMessages() {
     };
     t.onclick = () => openPlayer(fileUrl(t.dataset.video), t.dataset.name);
   });
-  box.querySelectorAll("audio").forEach((a) => {
-    a.onerror = () => { a.classList.add("hidden"); showGone(a.parentElement.querySelector(".gone"), !!a.closest(".m.out")); };
-    // While it plays, the orange circle shows a moving waveform and the time.
-    const ext = a.parentElement.querySelector(".file.audio .ext");
-    if (!ext) return;
-    const idle = ext.innerHTML;
-    let raf = 0;
-    a.onplay = () => {
-      ext.innerHTML = '<canvas width="64" height="36" style="width:32px;height:18px"></canvas><span class="at">0:00</span>';
-      const cv = ext.querySelector("canvas"), g = cv.getContext("2d"), seed = (a.src.length * 7919) % 997;
-      const draw = () => {
-        const n = 26, w = cv.width, h = cv.height, t = a.currentTime * 16;
-        g.clearRect(0, 0, w, h);
-        g.strokeStyle = "#fff"; g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath();
-        for (let i = 0; i < n; i++) {
-          const edge = Math.sin(Math.PI * i / (n - 1));
-          const r = Math.abs(Math.sin((i - Math.floor(t)) * 12.9898 + seed) * 43758.5453) % 1;
-          const y = h / 2 + (i % 2 ? 1 : -1) * (0.15 + 0.85 * r) * edge * h / 2 * 0.95;
-          i ? g.lineTo(i * w / (n - 1), y) : g.moveTo(0, h / 2);
-        }
-        g.stroke();
-        ext.querySelector(".at").textContent = fmtDur(a.currentTime * 1000);
-        if (!a.paused) raf = requestAnimationFrame(draw);
-      };
-      draw();
-    };
-    a.onpause = a.onended = () => { cancelAnimationFrame(raf); ext.innerHTML = idle; };
-  });
+  bindMusic(box);
   box.querySelectorAll("a.file").forEach((a) => {
     a.onclick = async (e) => {
       e.preventDefault();
+      const mpp = a.classList.contains("audio") && a.parentElement.querySelector(".mp .mpp");
+      if (mpp) return mpp.click();
       try {
         const r = await fetch(fileUrl(a.dataset.file), { method: "HEAD" });
         if (!r.ok) throw new Error();
@@ -1660,6 +1668,132 @@ async function openSharedContact(id) {
   refreshList();
 }
 
+// ---------- music player ----------
+// Our own player for songs and audio files (not the browser's). Formats the page can't play
+// go to VLC in the desktop app, or can be downloaded.
+function musicHtml(src, name) {
+  return `<div class="mp" data-src="${esc(src)}" data-name="${esc(name)}">
+    <div class="mprow"><button class="mpp" title="Play"><svg><use href="#i-play"/></svg></button><input type="range" min="0" max="1000" value="0" aria-label="Position"></div>
+    <div class="mpinfo"><span class="mpt">0:00</span><button class="mps" title="Speed">1×</button>${DESKTOP ? '<button class="mpv" title="Play in VLC">VLC</button>' : ""}<button class="mpd" title="Download">Download</button></div></div>`;
+}
+const fmtT = (t) => { t = Math.floor(t || 0); return t >= 3600 ? `${Math.floor(t / 3600)}:${String(Math.floor(t / 60) % 60).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}` : fmtDur(t * 1000); };
+const musicEls = (src) => Array.from(document.querySelectorAll(".mp")).filter((el) => el.dataset.src === src);
+function musicPlayer(src) {
+  const key = "music:" + src;
+  let p = players.get(key);
+  if (p) return p;
+  const a = new Audio();
+  a.preload = "metadata";
+  p = { audio: a, rate: 1 };
+  players.set(key, p);
+  const update = () => musicEls(src).forEach((el) => el._sync && el._sync());
+  ["play", "pause", "ended", "timeupdate", "loadedmetadata", "durationchange"].forEach((ev) => a.addEventListener(ev, update));
+  a.addEventListener("error", () => musicFailed(src));
+  a.src = src;
+  return p;
+}
+async function musicFailed(src) {
+  players.delete("music:" + src);
+  let status = 0;
+  try { status = (await fetch(src, { method: "HEAD" })).status; } catch (e) { /* offline */ }
+  for (const el of musicEls(src)) {
+    if (el._stop) el._stop();
+    if (status === 404 || status === 410) { el.classList.add("hidden"); showGone(el.parentElement.querySelector(".gone"), !!el.closest(".m.out")); continue; }
+    el.innerHTML = `<div class="mperr">${DESKTOP ? "This format doesn't play here, but VLC plays everything." : "This format can't play in the browser."}<br>
+      ${DESKTOP ? '<button class="mpv">Play in VLC</button>' : ""}<button class="mpd">Download</button></div>`;
+    bindMusicExtras(el);
+  }
+}
+function bindMusicExtras(el) {
+  const src = el.dataset.src;
+  const v = el.querySelector(".mpv"), d = el.querySelector(".mpd");
+  if (v) v.onclick = (e) => { e.stopPropagation(); players.get("music:" + src)?.audio.pause(); playInVlc(src); };
+  if (d) d.onclick = (e) => { e.stopPropagation(); window.open(src, "_blank", "noopener"); };
+}
+function bindMusic(box) {
+  box.querySelectorAll(".mp").forEach((el) => {
+    const src = el.dataset.src, key = "music:" + src;
+    const btn = el.querySelector(".mpp"), use = btn && btn.querySelector("use");
+    const range = el.querySelector("input"), tm = el.querySelector(".mpt"), sp = el.querySelector(".mps");
+    const ext = el.parentElement.querySelector(".file.audio .ext"), idle = ext ? ext.innerHTML : "";
+    let dragging = false, raf = 0;
+    bindMusicExtras(el);
+    if (!btn) return;
+    // The orange circle shows a moving waveform and the time while it plays.
+    const animate = (a) => {
+      if (!ext) return;
+      ext.innerHTML = '<canvas width="64" height="36" style="width:32px;height:18px"></canvas><span class="at">0:00</span>';
+      const cv = ext.querySelector("canvas"), g = cv.getContext("2d"), seed = (src.length * 7919) % 997;
+      const draw = () => {
+        if (!cv.isConnected) return;
+        const n = 26, w = cv.width, h = cv.height, t = a.currentTime * 16;
+        g.clearRect(0, 0, w, h);
+        g.strokeStyle = "#fff"; g.lineWidth = 2.2; g.lineJoin = "round"; g.beginPath();
+        for (let i = 0; i < n; i++) {
+          const edge = Math.sin(Math.PI * i / (n - 1));
+          const r = Math.abs(Math.sin((i - Math.floor(t)) * 12.9898 + seed) * 43758.5453) % 1;
+          const y = h / 2 + (i % 2 ? 1 : -1) * (0.15 + 0.85 * r) * edge * h / 2 * 0.95;
+          i ? g.lineTo(i * w / (n - 1), y) : g.moveTo(0, h / 2);
+        }
+        g.stroke();
+        ext.querySelector(".at").textContent = fmtT(a.currentTime);
+        if (!a.paused) raf = requestAnimationFrame(draw);
+      };
+      draw();
+    };
+    el._stop = () => { cancelAnimationFrame(raf); raf = 0; if (ext) ext.innerHTML = idle; };
+    el._sync = () => {
+      const p = players.get(key), a = p && p.audio;
+      const playing = !!(a && !a.paused);
+      use.setAttribute("href", playing ? "#i-pause" : "#i-play");
+      btn.title = playing ? "Pause" : "Play";
+      if (playing && !raf) animate(a);
+      if (!playing && raf) el._stop();
+      if (!a) return;
+      const d = isFinite(a.duration) ? a.duration : 0;
+      if (!dragging && d) range.value = Math.round(a.currentTime / d * 1000);
+      tm.textContent = fmtT(a.currentTime) + (d ? " / " + fmtT(d) : "");
+      sp.textContent = p.rate + "×";
+    };
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const p = musicPlayer(src);
+      if (!p.audio.paused) return p.audio.pause();
+      for (const [k, other] of players) if (k !== key) other.audio.pause();
+      p.audio.play().catch(() => {});
+    };
+    range.oninput = () => {
+      dragging = true;
+      const a = players.get(key)?.audio;
+      if (a && isFinite(a.duration)) tm.textContent = fmtT(range.value / 1000 * a.duration) + " / " + fmtT(a.duration);
+    };
+    range.onchange = () => {
+      dragging = false;
+      const a = musicPlayer(src).audio, seek = () => { a.currentTime = range.value / 1000 * a.duration; };
+      if (isFinite(a.duration)) seek(); else a.addEventListener("loadedmetadata", seek, { once: true });
+    };
+    sp.onclick = (e) => {
+      e.stopPropagation();
+      const p = musicPlayer(src), rates = [1, 1.5, 2, 0.5, 0.75];
+      p.rate = rates[(rates.indexOf(p.rate) + 1) % rates.length];
+      p.audio.playbackRate = p.rate;
+      el._sync();
+    };
+    el._sync();
+  });
+}
+// Desktop app: hand a video or song to VLC, which plays every format.
+async function playInVlc(src) {
+  if (!(TAURI && TAURI.core)) return;
+  let r;
+  try { r = await TAURI.core.invoke("play_in_vlc", { url: src }); } catch (e) { return toast("Update Matrix Messenger Desktop to play in VLC."); }
+  if (r === "ok") return toast("Opening in VLC…");
+  if (r !== "missing") return toast("Couldn't open this in VLC.");
+  const go = await dialog("Get VLC", "<p>VLC is a free player that plays every video and music format. Install it, then press Play in VLC again.</p>",
+    [{ label: "Cancel", value: null }, { label: "Get VLC", primary: true, value: "get" }]);
+  if (go === "get") location.href = "https://www.videolan.org/vlc/";
+}
+
 // ---------- video player ----------
 function openPlayer(src, title) {
   stopAllAudio(true);
@@ -1667,6 +1801,7 @@ function openPlayer(src, title) {
   o.id = "player";
   o.innerHTML = `<video playsinline preload="auto"></video>
     <div class="ptop"><button data-a="close" title="Close">✕</button><span class="ptitle"></span>
+      ${DESKTOP ? '<button data-a="vlc" title="Play in VLC" style="font-size:14px">Play in VLC</button>' : ""}
       <a data-a="dl" style="color:#fff;font-size:14px" download>Download</a></div>
     <button class="pbig" data-a="play" title="Play"><svg><use href="#i-play"/></svg></button>
     <div class="pbot"><span class="pt">0:00</span><input type="range" min="0" max="1000" value="0"><span class="pd">0:00</span>
@@ -1699,8 +1834,12 @@ function openPlayer(src, title) {
     o.querySelectorAll(".pbig,.pbot").forEach((x) => x.remove());
     const err = document.createElement("div");
     err.className = "perr";
-    err.innerHTML = 'This video\'s format can\'t be played in this browser.<br><a download>Download it instead</a>';
+    err.innerHTML = DESKTOP
+      ? 'This video\'s format doesn\'t play here, but VLC plays everything.<br><button data-a="vlc2">Play in VLC</button><a download>Download</a>'
+      : 'This video\'s format can\'t be played in this browser.<br><a download>Download it instead</a>';
     err.querySelector("a").href = src;
+    const v2 = err.querySelector("[data-a=vlc2]");
+    if (v2) v2.onclick = () => { close(); playInVlc(src); };
     o.appendChild(err);
   };
   range.oninput = () => { dragging = true; if (v.duration) o.querySelector(".pt").textContent = fmt(range.value / 1000 * v.duration); };
@@ -1708,6 +1847,8 @@ function openPlayer(src, title) {
   o.onmousemove = wake;
   v.onclick = toggle;
   o.querySelector("[data-a=close]").onclick = close;
+  const vlcBtn = o.querySelector("[data-a=vlc]");
+  if (vlcBtn) vlcBtn.onclick = () => { close(); playInVlc(src); };
   big.onclick = toggle;
   o.querySelector("[data-a=speed]").onclick = (e) => { si = (si + 1) % speeds.length; v.playbackRate = speeds[si]; e.currentTarget.textContent = speeds[si] + "x"; };
   o.querySelector("[data-a=full]").onclick = () => { if (document.fullscreenElement) document.exitFullscreen(); else o.requestFullscreen && o.requestFullscreen().catch(() => {}); };
