@@ -103,7 +103,7 @@ class CallActivity : AppCompatActivity() {
             enableCamera()
         } else {
             localVideoView.visibility = android.view.View.INVISIBLE
-            cameraToggleButton.alpha = 0.4f
+            showCameraButton(false)
         }
         wireButtonListeners()
 
@@ -542,20 +542,20 @@ class CallActivity : AppCompatActivity() {
             // No renegotiation needed: just start sending on the existing video line.
             transceiver.sender.setTrack(localVideoTrack, false)
             cameraEnabled = true
-            cameraToggleButton.alpha = 1.0f
+            showCameraButton(true)
             return
         }
         if (isIncomingCall) {
             // Answering: the camera joins the caller's video line once we have their offer.
             if (remoteDescriptionSet) Toast.makeText(this, "The other person needs to update Matrix to see your camera", Toast.LENGTH_LONG).show()
             cameraEnabled = true
-            cameraToggleButton.alpha = 1.0f
+            showCameraButton(true)
             return
         }
         peerConnection.addTrack(localVideoTrack)
 
         cameraEnabled = true
-        cameraToggleButton.alpha = 1.0f
+        showCameraButton(true)
 
         // Adding a track after the initial offer/answer requires renegotiating -
         // re-running the signaling exchange so the other side receives this video.
@@ -563,6 +563,16 @@ class CallActivity : AppCompatActivity() {
         if (::peerConnection.isInitialized && signalingStarted) {
             if (isIncomingCall) startAnswererSignaling() else startCallerSignaling()
         }
+    }
+
+    // Camera button: white = camera on, black = camera off.
+    private fun showCameraButton(on: Boolean) {
+        cameraToggleButton.alpha = 1.0f
+        cameraToggleButton.setBackgroundColor(if (on) android.graphics.Color.WHITE else android.graphics.Color.BLACK)
+        cameraToggleButton.imageTintList = android.content.res.ColorStateList.valueOf(
+            if (on) android.graphics.Color.BLACK else android.graphics.Color.WHITE
+        )
+        cameraToggleButton.contentDescription = if (on) "Camera is on, tap to turn off" else "Camera is off, tap to turn on"
     }
 
     private fun disableCamera() {
@@ -577,7 +587,7 @@ class CallActivity : AppCompatActivity() {
         surfaceTextureHelper = null
 
         cameraEnabled = false
-        cameraToggleButton.alpha = 0.4f
+        showCameraButton(false)
     }
 
     private fun toggleSpeaker() {
