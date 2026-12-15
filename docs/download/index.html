@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Download Matrix Messenger</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root { --bg:#12141c; --panel:#1e222f; --line:#2a2f3f; --text:#ecedf3; --dim:#8a8fa3; --green:#3ed598; --violet:#6c63ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:'Inter',sans-serif; line-height:1.5; }
+  a { color:inherit; text-decoration:none; }
+  .wrap { max-width:960px; margin:0 auto; padding:0 24px; }
+  header { padding:20px 0; border-bottom:1px solid var(--line); }
+  header .wrap { display:flex; justify-content:space-between; align-items:center; }
+  .logo { font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:20px; }
+  .logo span { color:var(--green); }
+  nav a { color:var(--dim); margin-left:20px; font-size:14px; }
+  nav a:hover { color:var(--text); }
+  h1 { font-family:'Space Grotesk',sans-serif; font-size:clamp(32px,6vw,52px); margin:56px 0 8px; letter-spacing:-0.02em; }
+  .lead { color:var(--dim); font-size:18px; margin:0 0 40px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:20px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:24px; display:flex; flex-direction:column; gap:12px; }
+  .card.mine { border-color:var(--green); box-shadow:0 0 0 1px var(--green); }
+  .card h2 { font-family:'Space Grotesk',sans-serif; margin:0; font-size:22px; display:flex; align-items:center; gap:10px; }
+  .tag { font-size:11px; font-weight:600; background:var(--green); color:#0b1a12; padding:2px 8px; border-radius:99px; display:none; }
+  .card.mine .tag { display:inline-block; }
+  .card p { margin:0; color:var(--dim); font-size:14px; flex:1; }
+  .btn { display:block; text-align:center; padding:14px; border-radius:12px; font-weight:600; background:var(--violet); color:#fff; }
+  .card.mine .btn { background:var(--green); color:#0b1a12; }
+  .btn.off, .card.mine .btn.off { background:var(--line); color:var(--dim); pointer-events:none; }
+  .meta { font-size:12px; color:var(--dim); text-align:center; min-height:18px; }
+  .help { margin:48px 0 64px; background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:24px; }
+  .help h3 { font-family:'Space Grotesk',sans-serif; margin:0 0 12px; }
+  .help li { color:var(--dim); margin-bottom:8px; font-size:14px; }
+  .help b { color:var(--text); }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <a class="logo" href="../">Matrix<span>.</span>Messenger</a>
+    <nav><a href="../">Home</a><a href="../web/">Web</a></nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <h1>Download Matrix Messenger</h1>
+  <p class="lead">Pick your device. Your account works the same on all of them.</p>
+
+  <div class="grid">
+    <div class="card" id="windows">
+      <h2>🪟 Windows <span class="tag">Your device</span></h2>
+      <p>Desktop app for Windows 10 and 11. Small installer, no admin rights needed.</p>
+      <a class="btn" id="windows-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/downloads/MatrixMessenger-Setup.exe" download>Download for Windows</a>
+      <div class="meta" id="windows-meta"></div>
+    </div>
+    <div class="card" id="mac">
+      <h2>🍎 Mac <span class="tag">Your device</span></h2>
+      <p>Desktop app for Mac (Apple chips and Intel). Open the file and drag it to Applications.</p>
+      <a class="btn" id="mac-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/downloads/MatrixMessenger.dmg" download>Download for Mac</a>
+      <div class="meta" id="mac-meta"></div>
+    </div>
+    <div class="card" id="android">
+      <h2>🤖 Android <span class="tag">Your device</span></h2>
+      <p>The phone app with notifications, calls and in-app updates. Android 5.0 and up.</p>
+      <a class="btn" id="android-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/updates/matrix-messenger.apk" download>Download for Android</a>
+      <div class="meta" id="android-meta"></div>
+    </div>
+    <div class="card" id="web">
+      <h2>🌐 Web <span class="tag">Your device</span></h2>
+      <p>Nothing to install. Works in Chrome, Edge, Safari and Firefox, on any computer or phone.</p>
+      <a class="btn" href="../web/">Open in browser</a>
+      <div class="meta"></div>
+    </div>
+  </div>
+
+  <div class="help">
+    <h3>If Windows or Mac warns you</h3>
+    <ul>
+      <li><b>Windows "protected your PC":</b> click <b>More info</b>, then <b>Run anyway</b>. This shows for new apps that aren't from a paid publisher.</li>
+      <li><b>Mac "can't be opened":</b> right-click the app in Applications, choose <b>Open</b>, then <b>Open</b> again.</li>
+      <li><b>Android:</b> allow your browser to install apps when asked.</li>
+    </ul>
+  </div>
+</main>
+
+<script>
+  // Highlight the visitor's own device.
+  const ua = navigator.userAgent;
+  const mine = /Android/i.test(ua) ? 'android'
+    : /iPhone|iPad|iPod/i.test(ua) ? 'web'
+    : /Mac/i.test(ua) ? 'mac'
+    : /Win/i.test(ua) ? 'windows' : 'web';
+  const card = document.getElementById(mine);
+  card.classList.add('mine');
+  card.parentNode.prepend(card);
+
+  const mb = n => (n / 1048576).toFixed(1) + ' MB';
+  const raw = 'https://raw.githubusercontent.com/moonhpro4/matrix-messenger/';
+  const off = (id, text) => {
+    const b = document.getElementById(id + '-btn');
+    b.classList.add('off'); b.textContent = 'Coming soon';
+    document.getElementById(id + '-meta').textContent = text;
+  };
+
+  fetch(raw + 'downloads/info.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(i => {
+      document.getElementById('windows-meta').textContent = 'Build ' + i.build + ' · ' + mb(i.windows);
+      document.getElementById('mac-meta').textContent = 'Build ' + i.build + ' · ' + mb(i.mac);
+    })
+    .catch(() => { off('windows', 'Being built, check back in a few minutes'); off('mac', 'Being built, check back in a few minutes'); });
+
+  fetch(raw + 'updates/version.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(v => { document.getElementById('android-meta').textContent = 'Version ' + v.versionName; })
+    .catch(() => off('android', 'Being prepared, check back soon'));
+</script>
+</body>
+</html>

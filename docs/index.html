@@ -393,6 +393,7 @@
     <div class="brand"><span class="dot"></span> Matrix Messenger</div>
     <div class="nav-links">
       <a href="#features">Features</a>
+      <a href="download/">Download</a>
       <a href="web/">Web</a>
       <a href="https://github.com/moonhpro4/matrix-messenger">GitHub</a>
       <a href="#about">About Us</a>
@@ -431,9 +432,9 @@
       <h1>Chat without<br>giving up your<br><span class="accent">number.</span></h1>
       <p class="lead">Matrix Messenger is a free, open-source messenger. Create an account with just a username — no phone number, ever. Runs smoothly down to Android 5.0.</p>
       <div class="cta-row">
-        <a class="btn btn-primary" id="download-btn" href="https://github.com/moonhpro4/matrix-messenger/releases">
+        <a class="btn btn-primary" id="download-btn" href="download/">
           ⬇ Download Now
-          <small id="download-sub" class="mono">fetching latest release…</small>
+          <small id="download-sub" class="mono">Windows · Mac · Android</small>
         </a>
         <a class="btn btn-secondary" href="https://github.com/moonhpro4/matrix-messenger">
           View source on GitHub
@@ -538,26 +539,6 @@
   }, { threshold: 0.15 });
   cards.forEach(c => observer.observe(c));
 
-  // Fetch latest release for the download button (works even for prereleases,
-  // unlike the /releases/latest endpoint which excludes them)
-  fetch('https://api.github.com/repos/moonhpro4/matrix-messenger/releases')
-    .then(r => r.json())
-    .then(releases => {
-      if (!Array.isArray(releases) || releases.length === 0) return;
-      const latest = releases[0];
-      const apkAsset = latest.assets.find(a => a.name.endsWith('.apk'));
-      const sub = document.getElementById('download-sub');
-      const btn = document.getElementById('download-btn');
-      if (apkAsset) {
-        btn.href = apkAsset.browser_download_url;
-        sub.textContent = latest.tag_name + ' · ' + (apkAsset.size / (1024*1024)).toFixed(1) + ' MB';
-      } else {
-        sub.textContent = 'see all releases';
-      }
-    })
-    .catch(() => {
-      document.getElementById('download-sub').textContent = 'see releases on GitHub';
-    });
 </script>
 
 </body>
