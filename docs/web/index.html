@@ -2203,21 +2203,31 @@ function watchVoices(c) {
 }
 
 function newPeerConnection() {
-  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+  // iceCandidatePoolSize: start finding connection routes (and the relay) right away,
+  // before the offer/answer, so connecting is quicker.
+  const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS, iceCandidatePoolSize: 4 });
   const c = call;
-  // Our candidates go to the other side's list (read, add, write back - one at a time).
-  let iceChain = Promise.resolve();
-  pc.onicecandidate = (e) => {
-    if (!e.candidate || call !== c) return;
-    const item = JSON.stringify({ sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, candidate: e.candidate.candidate });
-    iceChain = iceChain.then(async () => {
+  // Our candidates go to the other side's list. They're sent in batches: whatever has
+  // arrived goes in one read-and-write, so none overwrite each other and none wait in line.
+  const waiting = [];
+  let sending = false;
+  const flush = async () => {
+    if (sending) return;
+    sending = true;
+    while (waiting.length && call === c) {
+      const batch = waiting.splice(0);
       const key = "call-ice:" + c.peer + ":" + me;
       const cur = await kvGet(key).catch(() => null);
       let list = [];
       try { list = cur ? JSON.parse(cur).map((x) => JSON.stringify(x)) : []; } catch (x) { list = []; }
-      list.push(item);
-      await kvPut(key, "[" + list.join(",") + "]").catch(() => {});
-    });
+      await kvPut(key, "[" + list.concat(batch).join(",") + "]").catch(() => {});
+    }
+    sending = false;
+  };
+  pc.onicecandidate = (e) => {
+    if (!e.candidate || call !== c) return;
+    waiting.push(JSON.stringify({ sdpMid: e.candidate.sdpMid, sdpMLineIndex: e.candidate.sdpMLineIndex, candidate: e.candidate.candidate }));
+    flush();
   };
   pc.ontrack = (e) => {
     const v = document.querySelector("#callUi video.remote");
@@ -2245,7 +2255,8 @@ function connected() {
   call.connectedAt = Date.now();
   stopCallSound();
   inCallButtons();
-  call.clock = setInterval(() => setCallStatusText(fmtDur(Date.now() - call.connectedAt)), 1000);
+  setCallStatusText("Connected");
+  call.clock = setInterval(() => setCallStatusText("Connected · " + fmtDur(Date.now() - call.connectedAt)), 1000);
 }
 function stopCallSound() { if (call && call.sound) { call.sound.pause(); call.sound = null; } }
 function showLocal(stream) {
@@ -2256,9 +2267,19 @@ function showLocal(stream) {
 }
 
 // Polls the other side's ICE candidates.
+// Checks the server quickly (every 0.4s) while a call is connecting, then calmly once connected.
+function callLoop(c, fn, slowMs) {
+  const tick = async () => {
+    if (call !== c) return;
+    try { await fn(); } catch (e) { /* try again next time */ }
+    if (call !== c) return;
+    c.timers.push(setTimeout(tick, c.connectedAt ? slowMs : 400));
+  };
+  tick();
+}
 function pollIce() {
   const c = call;
-  c.timers.push(setInterval(async () => {
+  callLoop(c, async () => {
     if (call !== c || !c.pc || !c.pc.remoteDescription) return;
     const j = await kvGet("call-ice:" + me + ":" + c.peer).catch(() => null);
     if (!j) return;
@@ -2270,7 +2291,7 @@ function pollIce() {
       c.seenIce.add(k);
       c.pc.addIceCandidate({ candidate: cand.candidate, sdpMid: cand.sdpMid, sdpMLineIndex: Number(cand.sdpMLineIndex) }).catch(() => {});
     }
-  }, 1500));
+  }, 3000);
 }
 
 async function startCall(video) {
@@ -2313,20 +2334,20 @@ async function startCall(video) {
   }
   pollIce();
   // Their answer.
-  c.timers.push(setInterval(async () => {
+  callLoop(c, async () => {
     if (call !== c || c.pc.remoteDescription) return;
     const sdp = await kvGet("call-answer:" + me).catch(() => null);
     if (sdp && call === c && !c.pc.remoteDescription) {
       c.pc.setRemoteDescription({ type: "answer", sdp }).catch(() => {});
-      setCallStatusText("Connecting…");
+      if (!c.connectedAt) setCallStatusText("Connecting…");
     }
-  }, 1500));
+  }, 1500);
   // Picked up, declined, or ended?
   c.timers.push(setInterval(async () => {
     if (call !== c) return;
     const f = await getFlag(other).catch(() => null);
     if (!f || f.caller !== me) return;
-    if (f.status === "ANSWERED" && !c.connectedAt) { stopCallSound(); setCallStatusText("Connecting…"); }
+    if (f.status === "ANSWERED" && !c.connectedAt && !c.saidConnecting) { c.saidConnecting = true; stopCallSound(); setCallStatusText("Connecting…"); }
     if (f.status === "DECLINED") endCall(displayName(other) + " declined the call", true);
     if (f.status === "ENDED" || f.status === "MISSED") endCall("Call ended", true);
   }, 2500));
@@ -2361,6 +2382,8 @@ async function checkIncoming() {
     { icon: "i-video", title: "Answer with video", cls: "green", onclick: () => answerCall(true) },
   ]);
   if (!document.hasFocus()) notify(displayName(f.caller) + " is calling", "Incoming Matrix call", "call", avatarSrc(f.caller), null);
+  // While it rings, get the connection ready (relay included), so answering connects at once.
+  loadIce().then(() => { if (call === c && !c.pc) c.pc = newPeerConnection(); });
   // Caller gave up?
   c.timers.push(setInterval(async () => {
     if (call !== c || c.answered) return;
@@ -2380,7 +2403,7 @@ async function answerCall(video) {
   stopCallSound();
   setCallStatusText("Connecting…");
   try {
-    c.local = await getMedia(video);
+    [c.local] = await Promise.all([getMedia(video), loadIce()]);
   } catch (e) {
     await setCallStatus(me, "DECLINED");
     endCall(null, false);
@@ -2390,9 +2413,8 @@ async function answerCall(video) {
   showLocal(c.local);
   inCallButtons();
   setCallStatus(me, "ANSWERED");
-  await loadIce();
   if (call !== c) return;
-  c.pc = newPeerConnection();
+  if (!c.pc) c.pc = newPeerConnection();
   c.camTrack = c.local.getVideoTracks()[0] || null;
   watchRemoteVideo(c);
   watchVoices(c);
@@ -2421,8 +2443,8 @@ async function answerCall(video) {
       await kvPut("call-answer:" + c.peer, answer.sdp);
     } catch (e) { lastOffer = ""; }
   };
-  answerOffer();
-  c.timers.push(setInterval(answerOffer, 2000));
+  // Quickly until we've answered, then every 2s in case they send a new offer.
+  callLoop(c, answerOffer, 2000);
   // Caller hung up?
   c.timers.push(setInterval(async () => {
     if (call !== c) return;
@@ -2463,6 +2485,8 @@ function endCall(message, withSound) {
   }
 }
 setInterval(checkIncoming, 3000);
+// Have the relay details ready before any call starts.
+setTimeout(() => loadIce(), 1500);
 window.addEventListener("beforeunload", () => { if (call) hangUp(); });
 
 // ---------- menus ----------
