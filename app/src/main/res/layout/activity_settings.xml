@@ -52,6 +52,11 @@
         android:text="Call sounds theme" />
 
     <TextView
+        android:id="@+id/updatesRow"
+        style="@style/SettingsRow"
+        android:text="Check for updates" />
+
+    <TextView
         android:id="@+id/sharedRow"
         style="@style/SettingsRow"
         android:text="👥 Matrix Shared (new)" />
