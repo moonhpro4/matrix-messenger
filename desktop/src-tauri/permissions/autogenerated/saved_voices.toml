@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-saved-voices"
+description = "Enables the saved_voices command without any pre-configured scope."
+commands.allow = ["saved_voices"]
+
+[[permission]]
+identifier = "deny-saved-voices"
+description = "Denies the saved_voices command without any pre-configured scope."
+commands.deny = ["saved_voices"]

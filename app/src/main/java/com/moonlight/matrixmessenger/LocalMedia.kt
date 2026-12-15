@@ -55,6 +55,8 @@ object LocalMedia {
                 if (!f.name.endsWith(".part") && f.name.contains("_")) index[f.name.substringBefore("_")] = f
             }
             indexed = true
+            // Voice messages from before: put them in Documents too (each only once).
+            index.forEach { (id, f) -> if (f.name.endsWith("_voice.m4a")) exportVoice(context, id, f, null) }
         }
     }
 
@@ -87,7 +89,51 @@ object LocalMedia {
         else -> State.WAITING
     }
 
+    // ---------- voice messages: a copy in Documents/Matrix Messenger/Voice Messages ----------
+    // (Android 10 and up.) The app plays its own copy; this one is for you, and it stays
+    // even if the app is uninstalled. Deleting the message or chat removes it too.
+    private fun voiceKey(fileId: String) = "voiceDoc:$fileId"
+
+    fun exportVoice(context: Context, fileId: String, file: File, who: String?) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return
+        val app = context.applicationContext
+        if (prefs(app).getString(voiceKey(fileId), null) != null) return
+        scope.launch {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.US).format(java.util.Date(file.lastModified()))
+            val label = safeName(if (who.isNullOrBlank()) stamp else "$stamp $who").replace("@", " at ")
+            val resolver = app.contentResolver
+            val collection = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+            for (mime in listOf("audio/mp4", "application/octet-stream")) {
+                try {
+                    val values = android.content.ContentValues().apply {
+                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, "$label - $fileId.m4a")
+                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Documents/Matrix Messenger/Voice Messages")
+                    }
+                    val uri = resolver.insert(collection, values) ?: continue
+                    try {
+                        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    } catch (e: Exception) {
+                        resolver.delete(uri, null, null)
+                        continue
+                    }
+                    prefs(app).edit().putString(voiceKey(fileId), uri.toString()).apply()
+                    return@launch
+                } catch (e: Exception) {
+                    // Some phones only take audio in Documents under a general type: try that next.
+                }
+            }
+        }
+    }
+
+    private fun removeExportedVoice(context: Context, fileId: String) {
+        val uri = prefs(context).getString(voiceKey(fileId), null) ?: return
+        try { context.contentResolver.delete(Uri.parse(uri), null, null) } catch (e: Exception) { }
+        prefs(context).edit().remove(voiceKey(fileId)).apply()
+    }
+
     fun deleteFromPhone(context: Context, fileId: String) {
+        removeExportedVoice(context, fileId)
         find(context, fileId)?.delete()
         index.remove(fileId)
         addToSet(context, KEY_DELETED, fileId)
@@ -102,6 +148,7 @@ object LocalMedia {
             temp.delete()
         }
         index[fileId] = dest
+        if (name == "voice.m4a") exportVoice(context, fileId, dest, "sent")
         return dest
     }
 
@@ -127,6 +174,7 @@ object LocalMedia {
                     if (now - lastPing > 250) { lastPing = now; notifyChanged() }
                 }
                 index[fileId] = dest
+                if (name == "voice.m4a") exportVoice(app, fileId, dest, sender?.let { "from " + it.substringBefore("@") })
                 try { FileService.ack(fileId) } catch (e: Exception) { /* server will expire it anyway */ }
             } catch (e: FileService.FileGoneException) {
                 addToSet(app, KEY_GONE, fileId)

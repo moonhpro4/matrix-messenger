@@ -17,6 +17,10 @@
     "core:window:allow-set-focus",
     "core:window:allow-unminimize",
     "core:window:allow-show",
-    "allow-play-in-vlc"
+    "allow-play-in-vlc",
+    "allow-save-voice",
+    "allow-load-voice",
+    "allow-saved-voices",
+    "allow-delete-voice"
   ]
 }
