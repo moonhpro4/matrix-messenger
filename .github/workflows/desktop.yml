@@ -47,3 +47,29 @@ jobs:
             desktop/src-tauri/target/release/bundle/nsis/*.exe
             desktop/src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
           if-no-files-found: error
+
+  # Main-branch builds go to the "downloads" branch with fixed names, so the
+  # download page (docs/download) always links to the newest installers.
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: art
+      - name: Push installers to the downloads branch
+        run: |
+          mkdir out
+          cp "$(find art -name '*.exe' | head -n1)" out/MatrixMessenger-Setup.exe
+          cp "$(find art -name '*.dmg' | head -n1)" out/MatrixMessenger.dmg
+          cd out
+          printf '{"build":%s,"windows":%s,"mac":%s}\n' "${{ github.run_number }}" \
+            "$(stat -c %s MatrixMessenger-Setup.exe)" "$(stat -c %s MatrixMessenger.dmg)" > info.json
+          git init -q -b downloads
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "Desktop build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" downloads
