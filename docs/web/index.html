@@ -401,6 +401,20 @@
 <script>
 "use strict";
 const API = "https://matrix-server-69u5.onrender.com";
+
+// Inside Matrix Messenger Desktop (the Rust app opens this page with ?app=desktop).
+const DESKTOP = new URLSearchParams(location.search).get("app") === "desktop" || sessionStorage.getItem("mm.desktop") === "1";
+const APP_NAME = DESKTOP ? "Matrix Messenger Desktop" : "Matrix Messenger Web";
+if (DESKTOP) {
+  sessionStorage.setItem("mm.desktop", "1");
+  document.title = APP_NAME;
+  // Other links and downloads open in your normal browser: the app catches the navigation.
+  window.open = (url) => { if (url) location.href = String(url); return null; };
+  document.addEventListener("click", (e) => {
+    const a = e.target.closest && e.target.closest('a[target="_blank"]');
+    if (a && a.href && !a.onclick) { e.preventDefault(); location.href = a.href; }
+  }, true);
+}
 const PRESETS = ["matrix.fun", "clou.org", "msgive.xyz"];
 const LOGIN_CHIPS = ["matrix.open.app", ...PRESETS];
 const OFFICIAL_SUB = "matrix.open.app";
@@ -1826,7 +1840,7 @@ function announceCalls(force) {
   if (!force && localStorage.getItem("mm.callsAnnounced")) return Promise.resolve();
   localStorage.setItem("mm.callsAnnounced", "1");
   return dialog("📞 Calls are officially here on the web!",
-    `<p>You can now make voice and video calls from Matrix Messenger Web, to people on the web or the Android app.</p>
+    `<p>You can now make voice and video calls from ${APP_NAME}, to people on the web, desktop or the Android app.</p>
      <p><b>How it works:</b><br>1. Open a chat and tap the 📞 or 🎥 button.<br>2. Your browser asks to use your <b>microphone</b> (and <b>camera</b> for video). Tap <b>Allow</b>.<br>3. It rings, they pick up, and you're talking, just like a normal call.</p>
      <p style="font-size:13px">If you blocked the camera or mic by mistake, click the 🔒 or camera icon in the address bar to allow it again.</p>`,
     [{ label: "Got it", primary: true }]);
@@ -3011,6 +3025,7 @@ function leaveMeet(sayBye) {
 window.addEventListener("hashchange", () => { const id = (location.hash.match(/meet=([a-z-]+)/) || [])[1]; if (id && !meet) openMeet(id); });
 
 // ---------- boot ----------
+document.querySelector("#welcome h2").textContent = APP_NAME;
 fetch(API + "/rryyt").catch(() => {});   // wake the server early
 loadIce();
 if (!window.crypto || !crypto.subtle) {
