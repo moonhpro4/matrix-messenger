@@ -36,6 +36,7 @@ class CallActivity : AppCompatActivity() {
     private lateinit var cameraToggleButton: ImageButton
     private lateinit var switchCameraButton: ImageButton
     private var usingFrontCamera = true
+    private val iceSender = java.util.concurrent.Executors.newSingleThreadExecutor()
     private lateinit var speakerToggleButton: ImageButton
     private lateinit var hangUpButton: ImageButton
     private lateinit var callStatusText: TextView
@@ -176,7 +177,9 @@ class CallActivity : AppCompatActivity() {
             override fun onIceCandidate(candidate: IceCandidate?) {
                 if (candidate == null) return
                 val json = """{"sdpMid":"${candidate.sdpMid}","sdpMLineIndex":${candidate.sdpMLineIndex},"candidate":"${candidate.sdp.replace("\"", "\\\"")}"}"""
-                Thread { callService.addIceCandidate(otherUsername, currentUsername, json) }.start()
+                // One at a time, in order: sent in parallel they overwrite each other on the server,
+                // and the other side never learns how to reach us (e.g. through the relay).
+                try { iceSender.execute { try { callService.addIceCandidate(otherUsername, currentUsername, json) } catch (e: Exception) { } } } catch (e: java.util.concurrent.RejectedExecutionException) { }
             }
 
             override fun onAddStream(stream: MediaStream?) {
@@ -664,6 +667,7 @@ class CallActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        iceSender.shutdown()
         isOpen = false
         signalingActive = false
         stopAllCallSounds()
