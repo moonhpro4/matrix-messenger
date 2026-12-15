@@ -102,14 +102,33 @@ class MessageService(private val kv: KvStore) {
         }
     }
 
-    // Removes the content of one of your own messages for both people.
+    // Deletes one of your own messages for both people, for good (nothing is kept).
     fun deleteForEveryone(me: String, other: String, id: String): ChatMessage? {
         return synchronized(WRITE_LOCK) {
             val all = getAllMessages(me, other)
             val target = all.firstOrNull { it.id == id && it.from == normalize(me) } ?: return null
-            replaceConversation(me, other, all.map { if (it === target) it.copy(text = MessageContent.DELETED_MARKER, edited = false) else it })
+            replaceConversation(me, other, all.filter { it !== target })
             target
         }
+    }
+
+    // Deletes a whole chat for both people, and the files sent in it, to free up space.
+    // Returns the ids of those files (so this phone's copies can be removed too).
+    fun deleteConversation(me: String, other: String): List<String> {
+        val ids = synchronized(WRITE_LOCK) {
+            val all = getAllMessages(me, other)
+            kv.delete(conversationKey(me, other))
+            all.mapNotNull { m ->
+                when (val c = MessageContent.parse(m.text)) {
+                    is MessageContent.Voice -> c.fileId
+                    is MessageContent.File -> c.fileId
+                    is MessageContent.Image -> c.fileId
+                    else -> null
+                }
+            }
+        }
+        ids.forEach { FileService.delete(it) }
+        return ids
     }
 
     fun getNewMessages(userA: String, userB: String, sinceTimestamp: Long): List<ChatMessage> {

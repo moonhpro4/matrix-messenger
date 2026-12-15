@@ -553,7 +553,10 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
                     is MessageContent.Image -> c.fileId
                     else -> null
                 }
-                if (fileId != null) withContext(Dispatchers.IO) { FileService.delete(fileId) }
+                if (fileId != null) withContext(Dispatchers.IO) {
+                    FileService.delete(fileId)
+                    LocalMedia.deleteFromPhone(this@ChatActivity, fileId)
+                }
                 lastSignature = ""
                 loadMessages()
             } catch (e: Exception) {
