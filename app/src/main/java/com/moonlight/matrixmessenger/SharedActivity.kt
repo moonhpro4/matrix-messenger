@@ -58,7 +58,8 @@ class SharedActivity : AppCompatActivity() {
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding((16 * dp).toInt(), (12 * dp).toInt(), (16 * dp).toInt(), (24 * dp).toInt()) }
         root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
-        if (token == null) askPassword() else load()
+        // The Matrix Shared profile logo plays before the host screen appears.
+        BootAnim.play(this) { if (token == null) askPassword() else load() }
     }
 
     private fun field(hint: String, secret: Boolean = false) = EditText(this).apply {

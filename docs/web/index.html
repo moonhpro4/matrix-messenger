@@ -2794,7 +2794,8 @@ async function sharedHostFrom(text) {
   if (!id) throw new Error("Type the host as name@subdomain, or just their private subdomain.");
   return id;
 }
-async function sharedLogin() {
+function sharedLogin() { playAnim("profile.html", sharedLoginForm, 2600); }
+async function sharedLoginForm() {
   const v = await dialog("Log in with Matrix Shared",
     `<p>Your host made an account for you. Type the host and the name and password they gave you.</p>
      <label class="field"><span>Host (name@subdomain, or a private subdomain)</span><input class="h" autocapitalize="off"></label>
@@ -2818,7 +2819,7 @@ async function sharedLogin() {
     afterSharedLogin();
   } catch (e) {
     await dialog("Couldn't log in", `<p>${esc(e.message.startsWith("Incorrect") ? "That name or password isn't right for this host's Matrix Shared." : e.message)}</p>`, [{ label: "OK", primary: true }]);
-    sharedLogin();
+    sharedLoginForm();
   }
 }
 async function sharedLost() {
@@ -2855,6 +2856,7 @@ async function afterSharedLogin() {
 // Opened from a member's link or QR code: log straight in.
 async function sharedJoin(token) {
   history.replaceState(null, "", location.pathname);
+  playAnim("profile.html", null, 2600);
   try {
     const r = await fetch(API + "/shared/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ token }) });
     const j = await r.json().catch(() => ({}));
@@ -2877,7 +2879,7 @@ async function announceShared() {
     `<p>Make private Matrix accounts for many people (100+): your team, class or family. Each person gets their own link and QR code that logs them straight in.</p>
      <p>If someone loses their login, they can email you for a new password. Find it in the ⚙ menu → Matrix Shared.</p>`,
     [{ label: "Later", value: null }, { label: "Try it", value: "go", primary: true }]);
-  if (v === "go") openShared();
+  if (v === "go") playAnim("profile.html", openShared, 2600);
 }
 
 // ---- the host's Matrix Shared screen (Settings menu) ----
@@ -3002,9 +3004,29 @@ async function pickAndSendLink(link) {
   try { await sendMessage(me, who, "📹 Join my Matrix meeting: " + link); toast("Sent to " + displayName(who)); } catch (e) { toast("Couldn't send it."); }
 }
 
+// Plays a short boot animation (anim/<file>) as a full-screen overlay, then fades and
+// runs done(). Used when joining a meeting and when using Matrix Shared.
+function playAnim(file, done, holdMs) {
+  try {
+    var ov = document.createElement("div");
+    ov.style.cssText = "position:fixed;inset:0;z-index:100000;background:#000;transition:opacity .4s ease";
+    var fr = document.createElement("iframe");
+    fr.src = "anim/" + file;
+    fr.setAttribute("scrolling", "no");
+    fr.style.cssText = "border:0;width:100%;height:100%;display:block";
+    ov.appendChild(fr);
+    document.body.appendChild(ov);
+    var closed = false;
+    var fin = function () { if (closed) return; closed = true; ov.style.opacity = "0"; setTimeout(function () { ov.remove(); }, 450); if (done) done(); };
+    setTimeout(fin, holdMs || 2600);
+  } catch (e) { if (done) done(); }
+}
+
 function openMeet(id) {
   if (call) return toast("Finish your call first.");
   if (meet) return;
+  // The Matrix Meet camera logo builds in before the "Ready to join?" screen.
+  playAnim("camera.html", null, 2400);
   history.replaceState(null, "", location.pathname + "#meet=" + id);
   meet = { id, hostKey: localStorage.getItem("mm.meetHost." + id) || new URLSearchParams(location.hash.slice(1)).get("key"), peers: new Map(), mic: true, cam: true, screen: null, unread: 0, panel: null, settings: { screenShare: "everyone", chat: true }, timers: [] };
   if (meet.hostKey) localStorage.setItem("mm.meetHost." + id, meet.hostKey);

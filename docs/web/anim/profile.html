@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Precision User Profile Boot Animation</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+    }
+    canvas {
+      position: fixed;
+      inset: 0;
+      display: block;
+      width: 100vw;
+      height: 100vh;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <script>
+    (function () {
+      const canvas = document.getElementById('stage');
+      const ctx = canvas.getContext('2d');
+
+      let W = 0;
+      let H = 0;
+      let DPR = 1;
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth || document.documentElement.clientWidth || 390;
+        H = window.innerHeight || document.documentElement.clientHeight || 844;
+        canvas.width = Math.max(1, Math.round(W * DPR));
+        canvas.height = Math.max(1, Math.round(H * DPR));
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      }
+
+      window.addEventListener('resize', resize);
+      resize();
+
+      function easeOutExpo(t) {
+        return t >= 1 ? 1 : 1 - Math.pow(2, -10 * t);
+      }
+
+      function easeInOutCubic(t) {
+        return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+      }
+
+      function easeOutBack(t) {
+        const c1 = 1.55;
+        const c3 = c1 + 1;
+        return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+      }
+
+      function clamp01(v) {
+        return v < 0 ? 0 : (v > 1 ? 1 : v);
+      }
+
+      const SQ_CX = 0.0000;
+      const SQ_CY = -0.0059;
+      const SQ_R  = 0.3994;
+      const SQ_N  = 3.48;
+
+      const HEAD_CX = -0.0004;
+      const HEAD_CY = -0.1035;
+      const HEAD_R  = 0.1103;
+
+      const SHOULDERS_PTS = [
+        [-0.2148, 0.1621],
+      [-0.2148, 0.1875],
+      [-0.209, 0.2031],
+      [-0.1982, 0.2148],
+      [-0.1924, 0.2188],
+      [-0.1855, 0.2217],
+      [-0.1729, 0.2236],
+      [0.1719, 0.2236],
+      [0.1846, 0.2217],
+      [0.1973, 0.2148],
+      [0.209, 0.2012],
+      [0.2139, 0.1885],
+      [0.2129, 0.1553],
+      [0.2041, 0.124],
+      [0.1953, 0.1055],
+      [0.1924, 0.1025],
+      [0.1875, 0.0928],
+      [0.1768, 0.0791],
+      [0.1602, 0.0625],
+      [0.1348, 0.0439],
+      [0.1094, 0.0312],
+      [0.084, 0.0244],
+      [0.0684, 0.0254],
+      [0.042, 0.0371],
+      [0.0156, 0.043],
+      [-0.0166, 0.043],
+      [-0.0283, 0.041],
+      [-0.0459, 0.0361],
+      [-0.0664, 0.0264],
+      [-0.0762, 0.0244],
+      [-0.0918, 0.0254],
+      [-0.1172, 0.0342],
+      [-0.1377, 0.0449],
+      [-0.1553, 0.0576],
+      [-0.1777, 0.0791],
+      [-0.1885, 0.0928],
+      [-0.2051, 0.124],
+      [-0.21, 0.1387]
+      ];
+
+      const particles = [];
+      for (let i = 0; i < 28; i++) {
+        particles.push({
+          angle: (i / 28) * Math.PI * 2 + (i % 3) * 0.21,
+          dist: 0.22 + (i % 7) * 0.055,
+          size: 1.2 + (i % 3) * 0.7,
+          delay: (i % 5) * 0.035
+        });
+      }
+
+      function traceSquircle(cx, cy, r, n, steps) {
+        const total = steps || 140;
+        ctx.beginPath();
+        for (let i = 0; i <= total; i++) {
+          const theta = (i / total) * Math.PI * 2;
+          const cosT = Math.cos(theta);
+          const sinT = Math.sin(theta);
+          const x = cx + Math.sign(cosT) * Math.pow(Math.abs(cosT), 2 / n) * r;
+          const y = cy + Math.sign(sinT) * Math.pow(Math.abs(sinT), 2 / n) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+      }
+
+      function traceShoulders(pts, S) {
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const px = pts[i][0] * S;
+          const py = pts[i][1] * S;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+      }
+
+      let startTime = null;
+
+      function drawFrame(now) {
+        if (!W || !H) resize();
+        if (startTime === null) startTime = now;
+
+        const t = Math.max(0, (now - startTime) / 1000);
+
+        ctx.fillStyle = '#000000';
+        ctx.fillRect(0, 0, W, H);
+
+        const S = Math.min(W, H) * 0.72;
+        const cx = W / 2;
+        const cy = H / 2;
+
+        const pSquircle  = easeOutExpo(clamp01(t / 0.75));
+        const pShoulders = easeOutExpo(clamp01((t - 0.24) / 1.15));
+        const pHead      = easeOutBack(clamp01((t - 0.36) / 1.08));
+        const pFill      = easeInOutCubic(clamp01((t - 0.62) / 0.72));
+        const pPulse     = clamp01((t - 1.38) / 0.72);
+
+        if (pSquircle > 0.001) {
+          const scx = cx + SQ_CX * S;
+          const scy = cy + SQ_CY * S;
+          const rBase = SQ_R * S * pSquircle;
+
+          ctx.save();
+          const grad = ctx.createLinearGradient(scx, scy - rBase, scx, scy + rBase);
+          grad.addColorStop(0.00, '#2a2a2a');
+          grad.addColorStop(0.16, '#1c1c1c');
+          grad.addColorStop(0.45, '#0b0b0b');
+          grad.addColorStop(0.78, '#020202');
+          grad.addColorStop(1.00, '#070707');
+
+          traceSquircle(scx, scy, rBase, SQ_N, 140);
+          ctx.fillStyle = grad;
+          ctx.fill();
+          ctx.restore();
+        }
+
+        if (t > 0.22 && t < 1.60) {
+          const spP = clamp01((t - 0.22) / 1.35);
+          const fade = Math.sin(spP * Math.PI);
+          ctx.save();
+          for (let i = 0; i < particles.length; i++) {
+            const pt = particles[i];
+            const localP = clamp01((spP - pt.delay) / (1 - pt.delay));
+            const r = pt.dist * S * (1 - easeInOutCubic(localP) * 0.80);
+            const a = pt.angle + (1 - easeInOutCubic(localP)) * Math.PI * 1.15;
+            const px = cx + Math.cos(a) * r;
+            const py = cy + Math.sin(a) * r;
+            ctx.beginPath();
+            ctx.arc(px, py, pt.size, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(255, 255, 255, ' + (fade * 0.42).toFixed(3) + ')';
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        if (pPulse > 0 && pPulse < 1) {
+          const waveP = easeOutExpo(pPulse);
+          const waveR = (0.13 + waveP * 0.26) * S;
+          ctx.save();
+          ctx.beginPath();
+          ctx.arc(cx, cy - 0.02 * S, waveR, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255, 255, 255, ' + ((1 - waveP) * 0.26).toFixed(3) + ')';
+          ctx.lineWidth = Math.max(1.5, S * 0.007 * (1 - waveP));
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        if (t >= 0.24) {
+          const shOffsetY = (1 - pShoulders) * 0.16 * S;
+          const shScale   = 0.86 + 0.14 * pShoulders;
+          const shAlpha   = clamp01((t - 0.24) / 0.28);
+
+          ctx.save();
+          ctx.translate(cx, cy + shOffsetY);
+          ctx.scale(shScale, shScale);
+          ctx.globalAlpha = shAlpha;
+
+          traceShoulders(SHOULDERS_PTS, S);
+
+          if (pFill < 1) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(2, S * 0.0068);
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+            ctx.shadowBlur = (1 - pFill) * 14;
+            ctx.stroke();
+          }
+
+          if (pFill > 0) {
+            ctx.save();
+            ctx.globalAlpha = shAlpha * pFill;
+            ctx.shadowBlur = (1 - pFill) * 12;
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        if (t >= 0.36) {
+          const hdOffsetY = -(1 - pHead) * 0.18 * S;
+          const hdScale   = 0.72 + 0.28 * clamp01((t - 0.36) / 0.85);
+          const hdAlpha   = clamp01((t - 0.36) / 0.26);
+
+          ctx.save();
+          ctx.translate(cx + HEAD_CX * S, cy + HEAD_CY * S + hdOffsetY);
+          ctx.scale(hdScale, hdScale);
+          ctx.globalAlpha = hdAlpha;
+
+          ctx.beginPath();
+          ctx.arc(0, 0, HEAD_R * S, 0, Math.PI * 2);
+
+          if (pFill < 1) {
+            ctx.strokeStyle = '#ffffff';
+            ctx.lineWidth = Math.max(2, S * 0.0068);
+            ctx.shadowColor = 'rgba(255, 255, 255, 0.8)';
+            ctx.shadowBlur = (1 - pFill) * 14;
+            ctx.stroke();
+          }
+
+          if (pFill > 0) {
+            ctx.save();
+            ctx.globalAlpha = hdAlpha * pFill;
+            ctx.shadowBlur = (1 - pFill) * 12;
+            ctx.fillStyle = '#ffffff';
+            ctx.fill();
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        requestAnimationFrame(drawFrame);
+      }
+
+      requestAnimationFrame(drawFrame);
+    })();
+  </script>
+</body>
+</html>

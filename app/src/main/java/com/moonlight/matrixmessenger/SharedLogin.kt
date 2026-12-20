@@ -58,6 +58,10 @@ object SharedLogin {
     }
 
     fun choose(activity: AppCompatActivity) {
+        // The Matrix Shared profile logo plays before the login choices.
+        BootAnim.play(activity) { chooseMenu(activity) }
+    }
+    private fun chooseMenu(activity: AppCompatActivity) {
         AlertDialog.Builder(activity)
             .setTitle("Matrix Shared")
             .setItems(arrayOf("Log in with my name and password", "I have a link from my host", "Lost my login? Email the host")) { _, which ->
