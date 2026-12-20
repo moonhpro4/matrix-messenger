@@ -316,6 +316,46 @@
 </head>
 <body>
 
+<!-- Boot animation: the Matrix logo builds in, then fades into the app. -->
+<div id="mmSplash" style="position:fixed;inset:0;z-index:99999;background:#000;transition:opacity .45s ease">
+  <canvas id="mmSplashC" style="display:block;width:100%;height:100%"></canvas>
+</div>
+<script>
+(function () {
+  try {
+    var host = document.getElementById("mmSplash"), cv = document.getElementById("mmSplashC");
+    if (!cv || !cv.getContext) { host && host.remove(); return; }
+    var ctx = cv.getContext("2d"), W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 3);
+    function size() { W = window.innerWidth; H = window.innerHeight; cv.width = Math.round(W*DPR); cv.height = Math.round(H*DPR); ctx.setTransform(DPR,0,0,DPR,0,0); }
+    size(); window.addEventListener("resize", size);
+    var eo = function (t) { return t === 1 ? 1 : 1 - Math.pow(2, -10*t); };
+    var ec = function (t) { return t < 0.5 ? 4*t*t*t : 1 - Math.pow(-2*t+2,3)/2; };
+    var cl = function (v) { return Math.max(0, Math.min(1, v)); };
+    var CIRCLE_R=0.4334, ARC_R=0.1760, STROKE_W=0.0639, d=function(x){return x*Math.PI/180;};
+    var ARCS=[{dx:-0.0413,dy:-0.0559,a0:d(-102.4),a1:d(12.3)},{dx:0.0550,dy:-0.0419,a0:d(-12.5),a1:d(102.5)},{dx:0.0412,dy:0.0546,a0:d(77.9),a1:d(192.1)},{dx:-0.0536,dy:0.0436,a0:d(168.6),a1:d(281.6)}];
+    var sparks=[]; for (var i=0;i<28;i++){var a=(i/28)*Math.PI*2+(i%3)*0.17;sparks.push({angle:a,dist:0.25+(i%7)*0.075,size:1.2+(i%3)*0.8,delay:(i%5)*0.04});}
+    var t0 = performance.now(), done = false, raf;
+    function finish() { if (done) return; done = true; cancelAnimationFrame(raf); window.removeEventListener("resize", size); host.style.opacity = "0"; setTimeout(function(){ host && host.remove(); }, 480); }
+    function frame(now) {
+      var t = (now - t0)/1000;
+      ctx.fillStyle = "#000"; ctx.fillRect(0,0,W,H);
+      var S = Math.min(W,H)*0.72, cx = W/2, cy = H/2;
+      var pCircle = eo(cl(t/0.75)), pSpiral = ec(cl((t-0.25)/1.55)), pDraw = eo(cl((t-0.20)/1.35)), pLock = cl((t-1.65)/0.65);
+      if (pCircle > 0.001) { var rB = CIRCLE_R*S*pCircle, g = ctx.createLinearGradient(cx,cy-rB,cx,cy+rB); g.addColorStop(0,"#1f1f1f");g.addColorStop(0.35,"#171717");g.addColorStop(0.55,"#101010");g.addColorStop(0.8,"#060606");g.addColorStop(1,"#010101"); ctx.beginPath(); ctx.arc(cx,cy,rB,0,Math.PI*2); ctx.fillStyle=g; ctx.fill(); }
+      if (pLock > 0 && pLock < 1) { var wp = eo(pLock), wr = (0.18+wp*0.28)*S; ctx.beginPath(); ctx.arc(cx,cy,wr,0,Math.PI*2); ctx.strokeStyle="rgba(255,255,255,"+(1-wp)*0.25+")"; ctx.lineWidth=Math.max(1.5,S*0.008*(1-wp)); ctx.stroke(); }
+      if (t>0.25 && t<1.85) { var spP=cl((t-0.25)/1.5), fd=Math.sin(spP*Math.PI); sparks.forEach(function(sp){var lp=cl((spP-sp.delay)/(1-sp.delay)),r=sp.dist*S*(1-ec(lp)*0.72),a=sp.angle+(1-ec(lp))*Math.PI*1.6,px=cx+Math.cos(a)*r,py=cy+Math.sin(a)*r; ctx.beginPath(); ctx.arc(px,py,sp.size,0,Math.PI*2); ctx.fillStyle="rgba(255,255,255,"+fd*0.45+")"; ctx.fill();}); }
+      var gr=(1-pSpiral)*-Math.PI*1.25, rs=(1-pSpiral)*0.34*S;
+      ctx.save(); ctx.translate(cx,cy); ctx.rotate(gr);
+      ARCS.forEach(function(arc,idx){ var st=idx*0.045, bp=eo(cl((t-0.22-st)/(1.50-st))), df=cl(pDraw*1.06-idx*0.02); if (df<=0.001) return; var tx=arc.dx*S,ty=arc.dy*S,da=Math.atan2(ty,tx),od=(1-bp)*rs,ax=tx+Math.cos(da)*od,ay=ty+Math.sin(da)*od,sw=(arc.a1-arc.a0)*df; ctx.save(); ctx.shadowColor="rgba(255,255,255,0.85)"; ctx.shadowBlur=(1-pSpiral)*18; ctx.beginPath(); ctx.arc(ax,ay,ARC_R*S,arc.a0,arc.a0+sw,false); ctx.strokeStyle="#fff"; ctx.lineWidth=STROKE_W*S; ctx.lineCap="round"; ctx.stroke(); ctx.restore(); });
+      ctx.restore();
+      if (t < 2.6) raf = requestAnimationFrame(frame); else finish();
+    }
+    raf = requestAnimationFrame(frame);
+    setTimeout(finish, 3500);
+  } catch (e) { var h = document.getElementById("mmSplash"); if (h) h.remove(); }
+})();
+</script>
+
 <svg width="0" height="0" style="position:absolute">
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M23 12l-2.44-2.79.34-3.69-3.61-.82-1.89-3.2L12 2.96 8.6 1.5 6.71 4.69 3.1 5.5l.34 3.7L1 12l2.44 2.79-.34 3.7 3.61.82L8.6 22.5l3.4-1.47 3.4 1.46 1.89-3.19 3.61-.82-.34-3.69L23 12zm-12.91 4.72l-3.8-3.81 1.48-1.48 2.32 2.33 5.85-5.87 1.48 1.48-7.33 7.35z"/></symbol>
   <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>

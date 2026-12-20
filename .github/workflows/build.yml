@@ -68,6 +68,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/android" && cd "$RUNNER_TEMP/android"
           cp "$GITHUB_WORKSPACE/app/build/outputs/apk/debug/app-debug.apk" MatrixMessenger.apk
           printf '{"version":"3.0.%s","size":%s}\n' "${{ github.run_number }}" "$(stat -c %s MatrixMessenger.apk)" > info.json
+          # The in-app update pop-up only offers builds signed with the permanent key,
+          # because only those install over the old app without an uninstall.
+          if [ -n "$KEYSTORE_FILE" ]; then
+            NOTES=$(printf '%s' "${{ github.event.head_commit.message }}" | head -n1 | sed 's/"/\\"/g')
+            printf '{"versionCode":%s,"versionName":"3.0.%s","notes":"%s","apk":"https://raw.githubusercontent.com/%s/android/MatrixMessenger.apk"}\n' \
+              "${{ github.run_number }}" "${{ github.run_number }}" "$NOTES" "${{ github.repository }}" > version.json
+          fi
           git init -q -b android
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

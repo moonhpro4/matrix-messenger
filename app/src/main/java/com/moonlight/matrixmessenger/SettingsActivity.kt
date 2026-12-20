@@ -134,10 +134,8 @@ class SettingsActivity : AppCompatActivity() {
 
         findViewById<TextView>(R.id.callSoundsRow).setOnClickListener { chooseCallSounds() }
         findViewById<TextView>(R.id.updatesRow).apply {
-            text = "Version ${BuildConfig.VERSION_NAME} · Download page"
-            setOnClickListener {
-                startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://moonhpro4.github.io/matrix-messenger/download/")))
-            }
+            text = "Check for updates (version ${BuildConfig.VERSION_NAME})"
+            setOnClickListener { Updater.check(this@SettingsActivity, manual = true) }
         }
         findViewById<TextView>(R.id.sharedRow).setOnClickListener {
             startActivity(Intent(this, SharedActivity::class.java).putExtra("username", username))

@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Precision Logo Boot Animation</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: #000000;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="stage"></canvas>
+
+  <script>
+    const canvas = document.getElementById('stage');
+    const ctx = canvas.getContext('2d');
+
+    let W = 0, H = 0, DPR = 1;
+
+    function resize() {
+      DPR = Math.min(window.devicePixelRatio || 1, 3);
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = Math.round(W * DPR);
+      canvas.height = Math.round(H * DPR);
+      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Easing functions
+    const easeOutExpo = (t) => (t === 1 ? 1 : 1 - Math.pow(2, -10 * t));
+    const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const clamp01 = (v) => Math.max(0, Math.min(1, v));
+
+    // Exact pixel-extracted parameters normalized to 1.0 unit logo box (894x894)
+    const CIRCLE_R = 0.4334;
+    const ARC_R = 0.1760;
+    const STROKE_W = 0.0639;
+
+    const deg = (d) => (d * Math.PI) / 180;
+    const ARCS = [
+      { dx: -0.0413, dy: -0.0559, a0: deg(-102.4), a1: deg(12.3) },   // Top-right arc
+      { dx:  0.0550, dy: -0.0419, a0: deg(-12.5),  a1: deg(102.5) },  // Bottom-right arc
+      { dx:  0.0412, dy:  0.0546, a0: deg(77.9),   a1: deg(192.1) },  // Bottom-left arc
+      { dx: -0.0536, dy:  0.0436, a0: deg(168.6),  a1: deg(281.6) }   // Top-left arc
+    ];
+
+    const sparks = Array.from({ length: 28 }, (_, i) => {
+      const angle = (i / 28) * Math.PI * 2 + (i % 3) * 0.17;
+      return {
+        angle,
+        dist: 0.25 + (i % 7) * 0.075,
+        size: 1.2 + (i % 3) * 0.8,
+        delay: (i % 5) * 0.04
+      };
+    });
+
+    const startTime = performance.now();
+
+    function drawFrame(now) {
+      const t = (now - startTime) / 1000;
+
+      // Pure #000000 black background
+      ctx.fillStyle = '#000000';
+      ctx.fillRect(0, 0, W, H);
+
+      const S = Math.min(W, H) * 0.72;
+      const cx = W / 2;
+      const cy = H / 2;
+
+      const pCircle = easeOutExpo(clamp01(t / 0.75));
+      const pSpiral = easeInOutCubic(clamp01((t - 0.25) / 1.55));
+      const pDraw   = easeOutExpo(clamp01((t - 0.20) / 1.35));
+      const pLock   = clamp01((t - 1.65) / 0.65);
+
+      // 1. Exact Pixel-Sampled Neutral Black/Charcoal Circle Base
+      // Sampled directly from image: #1f1f1f at top -> #111111 at center -> #010101 at bottom (strictly neutral R=G=B)
+      if (pCircle > 0.001) {
+        const rBase = CIRCLE_R * S * pCircle;
+        ctx.save();
+        const grad = ctx.createLinearGradient(cx, cy - rBase, cx, cy + rBase);
+        grad.addColorStop(0.0,  '#1f1f1f');
+        grad.addColorStop(0.35, '#171717');
+        grad.addColorStop(0.55, '#101010');
+        grad.addColorStop(0.80, '#060606');
+        grad.addColorStop(1.0,  '#010101');
+
+        ctx.beginPath();
+        ctx.arc(cx, cy, rBase, 0, Math.PI * 2);
+        ctx.fillStyle = grad;
+        ctx.fill();
+        ctx.restore();
+      }
+
+      // 2. Subtle kinetic shockwave on lock-in
+      if (pLock > 0 && pLock < 1) {
+        const waveP = easeOutExpo(pLock);
+        const waveR = (0.18 + waveP * 0.28) * S;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(cx, cy, waveR, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(255, 255, 255, ${(1 - waveP) * 0.25})`;
+        ctx.lineWidth = Math.max(1.5, S * 0.008 * (1 - waveP));
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // 3. Converging light particles during spiral
+      if (t > 0.25 && t < 1.85) {
+        const spP = clamp01((t - 0.25) / 1.5);
+        const fade = Math.sin(spP * Math.PI);
+        ctx.save();
+        sparks.forEach((sp) => {
+          const localP = clamp01((spP - sp.delay) / (1 - sp.delay));
+          const r = sp.dist * S * (1 - easeInOutCubic(localP) * 0.72);
+          const a = sp.angle + (1 - easeInOutCubic(localP)) * Math.PI * 1.6;
+          const px = cx + Math.cos(a) * r;
+          const py = cy + Math.sin(a) * r;
+          ctx.beginPath();
+          ctx.arc(px, py, sp.size, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(255, 255, 255, ${fade * 0.45})`;
+          ctx.fill();
+        });
+        ctx.restore();
+      }
+
+      // 4. The 4 Precision White Arcs
+      const groupRot = (1 - pSpiral) * -Math.PI * 1.25;
+      const radialSpread = (1 - pSpiral) * 0.34 * S;
+
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(groupRot);
+
+      ARCS.forEach((arc, idx) => {
+        const stagger = idx * 0.045;
+        const bladeP = easeOutExpo(clamp01((t - 0.22 - stagger) / (1.50 - stagger)));
+        const drawFrac = clamp01(pDraw * 1.06 - idx * 0.02);
+
+        if (drawFrac <= 0.001) return;
+
+        const targetX = arc.dx * S;
+        const targetY = arc.dy * S;
+
+        const dirAngle = Math.atan2(targetY, targetX);
+        const offsetDist = (1 - bladeP) * radialSpread;
+        const ax = targetX + Math.cos(dirAngle) * offsetDist;
+        const ay = targetY + Math.sin(dirAngle) * offsetDist;
+
+        const sweep = (arc.a1 - arc.a0) * drawFrac;
+        const startA = arc.a0;
+        const endA = arc.a0 + sweep;
+
+        const motionGlow = (1 - pSpiral) * 18;
+        ctx.save();
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.85)';
+        ctx.shadowBlur = motionGlow;
+
+        ctx.beginPath();
+        ctx.arc(ax, ay, ARC_R * S, startA, endA, false);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = STROKE_W * S;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+        ctx.restore();
+      });
+
+      ctx.restore();
+
+      requestAnimationFrame(drawFrame);
+    }
+
+    requestAnimationFrame(drawFrame);
+  </script>
+</body>
+</html>
