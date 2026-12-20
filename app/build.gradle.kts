@@ -18,7 +18,7 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.whatsapp.old"
+        applicationId = "com.moonlight.matrixmessenger"
         minSdk = 21
         targetSdk = 34
         // Each GitHub build gets the next number, so the app can tell when a newer one exists.
