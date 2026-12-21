@@ -155,7 +155,8 @@ object LocalMedia {
 
     // Both voice and video/music go to the right folder, by their file name.
     private fun exportAny(context: Context, fileId: String, file: File, name: String, who: String?) {
-        if (name == "voice.m4a") exportVoice(context, fileId, file, who) else exportMedia(context, fileId, file, name)
+        // Only voice messages are copied to Documents; videos and music stay on the cloud and in the app.
+        if (name == "voice.m4a") exportVoice(context, fileId, file, who)
     }
 
     private fun removeExported(context: Context, fileId: String) {
