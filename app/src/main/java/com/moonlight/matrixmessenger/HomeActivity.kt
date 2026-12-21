@@ -71,6 +71,7 @@ class HomeActivity : AppCompatActivity() {
         announceShared()
         TurnConfig.prefetch()
         Updater.check(this)
+        MediaCleanup.maybeCheck(this)
 
         list = findViewById(R.id.contactsList)
         list.layoutManager = LinearLayoutManager(this)

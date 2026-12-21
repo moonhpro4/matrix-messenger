@@ -63,6 +63,7 @@
             android:exported="false"
             android:foregroundServiceType="remoteMessaging" />
         <receiver android:name=".NotificationActionReceiver" android:exported="false" />
+        <receiver android:name=".MediaCleanupReceiver" android:exported="false" />
         <service android:name=".PushService" android:exported="false">
             <intent-filter>
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
