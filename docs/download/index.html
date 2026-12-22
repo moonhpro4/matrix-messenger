@@ -124,7 +124,7 @@
 
   fetch(raw + 'matrix-files/info.json', { cache: 'no-store' })
     .then(r => { if (!r.ok) throw 0; return r.json(); })
-    .then(i => { document.getElementById('mfwin-meta').textContent = mb(i.windows); document.getElementById('mfmac-meta').textContent = mb(i.mac); })
+    .then(i => { document.getElementById('mfwin-meta').textContent = mb(i.windows); if (i.mac) document.getElementById('mfmac-meta').textContent = mb(i.mac); else off('mfmac', 'Being built, check back soon'); })
     .catch(() => { off('mfwin', 'Being built, check back soon'); off('mfmac', 'Being built, check back soon'); });
 
   fetch(raw + 'android/info.json', { cache: 'no-store' })
