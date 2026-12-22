@@ -89,6 +89,7 @@
             android:theme="@style/Theme.MatrixMessenger.Player" />
         <activity android:name=".CallActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".MatrixFilesActivity" android:exported="false" android:launchMode="singleTop" />
         <activity android:name=".LanguageActivity" android:exported="false" />
         <activity android:name=".AccountSettingsActivity" android:exported="false" />
         <activity android:name=".BackupsActivity" android:exported="false" />

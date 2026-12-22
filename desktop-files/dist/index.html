@@ -202,7 +202,7 @@ async function listen() {
         if (run !== mine) return;
         try {
           // Saved already but the server wasn't told (internet dropped): don't save it twice.
-          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); }
+          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); fetch(`${API}/files/${f.fileId}/ack`, { method: "POST" }).catch(() => {}); }
           await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } });
         } catch (e) {
           if (e.status === 401) throw e;

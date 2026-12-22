@@ -31,6 +31,7 @@ class PushService : FirebaseMessagingService() {
                         CallNotifications.missed(applicationContext, me, caller, Inbox.nameOf(caller))
                     }
                 }
+                "drive-login" -> MatrixFiles.notifyLogin(applicationContext, me)
                 "message" -> Inbox.checkMessages(applicationContext, me, data["sender"])
             }
         } catch (e: Exception) {

@@ -138,27 +138,18 @@ class HomeActivity : AppCompatActivity() {
 
     private fun showMenu(anchor: View) {
         val menu = PopupMenu(this, anchor)
-        menu.menu.add(0, 6, 0, "📹 Meet")
-        menu.menu.add(0, 1, 0, "Edit profile")
+        menu.menu.add(0, 6, 0, "💾 Matrix Files")
+        menu.menu.add(0, 1, 0, "✨ More stuff")
         menu.menu.add(0, 2, 1, "Backups")
         menu.menu.add(0, 3, 2, "Settings")
         menu.menu.add(0, 4, 3, "Log out")
         if (AuthService.isOfficialAccount(currentUsername)) menu.menu.add(0, 5, 0, "Admin panel")
         menu.setOnMenuItemClickListener { item ->
             when (item.itemId) {
-                1 -> startActivity(Intent(this, WelcomeActivity::class.java).apply {
-                    putExtra("username", currentUsername)
-                    putExtra("editOnly", true)
-                })
+                1 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername).putExtra("more", true))
                 2 -> startActivity(Intent(this, BackupsActivity::class.java).putExtra("username", currentUsername))
                 5 -> startActivity(Intent(this, AdminActivity::class.java).putExtra("username", currentUsername))
-                6 -> AlertDialog.Builder(this)
-                    .setTitle("Matrix Meet")
-                    .setItems(arrayOf("New meeting", "Join a meeting")) { _, which ->
-                        if (which == 0) lifecycleScope.launch { Meet.start(this@HomeActivity, currentUsername) }
-                        else Meet.askToJoin(this)
-                    }
-                    .show()
+                6 -> startActivity(Intent(this, MatrixFilesActivity::class.java).putExtra("username", currentUsername))
                 3 -> startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", currentUsername))
                 4 -> AlertDialog.Builder(this)
                     .setTitle("Log out?")

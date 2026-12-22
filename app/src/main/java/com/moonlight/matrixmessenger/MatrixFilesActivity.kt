@@ -1,0 +1,169 @@
+package com.moonlight.matrixmessenger
+
+import android.content.Intent
+import android.graphics.Typeface
+import android.net.Uri
+import android.os.Bundle
+import android.text.InputType
+import android.view.View
+import android.widget.Button
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MatrixFilesActivity : AppCompatActivity() {
+    private lateinit var me: String
+    private lateinit var state: TextView
+    private lateinit var main: Button
+    private lateinit var unpair: Button
+    private lateinit var list: LinearLayout
+    private val dp by lazy { resources.displayMetrics.density }
+    private var poll: Job? = null
+    private var paired: Boolean? = null
+    private var asking = false
+
+    private val pick = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) askWhere(uris) }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        me = SessionManager.getSession(this) ?: run {
+            startActivity(Intent(this, LoginActivity::class.java)); finish(); return
+        }
+        val p = (20 * dp).toInt()
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(p, p, p, p) }
+        body.addView(text("Matrix Files", 24f, true))
+        body.addView(text("Send files to your USB drive, wherever it is."))
+        state = text("Checking…", 16f).also { body.addView(it) }
+        main = Button(this).also { body.addView(it) }
+        unpair = Button(this, null, android.R.attr.borderlessButtonStyle).apply { text = "Unpair the drive"; setOnClickListener { askUnpair() } }.also { body.addView(it) }
+        list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }.also { body.addView(it) }
+        setContentView(ScrollView(this).apply { addView(body) })
+        draw()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        MatrixFiles.listener = { draw() }
+        poll = lifecycleScope.launch { while (true) { check(); delay(3000) } }
+    }
+    override fun onPause() { super.onPause(); poll?.cancel(); MatrixFiles.listener = null }
+
+    private suspend fun check() {
+        if (MatrixFiles.secret(this, me) == null) return draw()
+        try {
+            val before = MatrixFiles.sends.filter { it.stage == MatrixFiles.Stage.WAITING }
+            val (s, login) = withContext(Dispatchers.IO) { MatrixFiles.status(this@MatrixFilesActivity, me) to MatrixFiles.waitingLogin(this@MatrixFilesActivity, me) }
+            paired = s.paired
+            if (s.paired) MatrixFiles.markSaved(me, s.queued, before)
+            draw()
+            if (login != null && !asking) askIfYou(login)
+        } catch (e: CancellationException) { throw e
+        } catch (e: Exception) { if (paired == null) state.text = "Couldn't reach the server. Trying again…" }
+    }
+
+    private fun draw() {
+        val on = MatrixFiles.secret(this, me) != null
+        unpair.visibility = if (on && paired == true) View.VISIBLE else View.GONE
+        main.visibility = if (!on || paired == true) View.VISIBLE else View.GONE
+        if (!on) {
+            state.text = "Turn it on here first. This phone will then be the only one that can approve a drive."
+            main.text = "Turn on Matrix Files"
+            main.setOnClickListener { askPassword() }
+        } else if (paired == true) {
+            state.text = "✅ Your drive is paired. Files arrive when it's plugged in, open and online."
+            main.text = "Send files"
+            main.setOnClickListener { pick.launch("*/*") }
+        } else if (paired == false) {
+            state.text = "No drive yet. Put the Matrix Files app on a USB drive, open it and log in. Keep this screen open: it will ask if it's you.\n\nGet the app at ${DOWNLOAD_URL}"
+        }
+        list.removeAllViews()
+        for (s in MatrixFiles.sends.filter { it.account == me }) {
+            list.addView(text(s.name, 16f, true))
+            list.addView(text(when (s.stage) {
+                MatrixFiles.Stage.UPLOADING -> "Uploading… ${s.percent}%"
+                MatrixFiles.Stage.WAITING -> "Uploaded. Waiting for the drive to save it…"
+                MatrixFiles.Stage.DONE -> "✅ Uploaded to drive" + if (s.dest.isEmpty()) "" else " (${s.dest})"
+                MatrixFiles.Stage.FAILED -> "❌ ${s.error}"
+            }, 14f))
+        }
+    }
+
+    // ---- "is this you?" and the number on the drive's screen ----
+    private fun askIfYou(login: MatrixFiles.Login) {
+        asking = true
+        MatrixFiles.clearLoginNotice(this)
+        AlertDialog.Builder(this)
+            .setTitle("Someone is logging in to your USB drive")
+            .setMessage("Is this you?")
+            .setPositiveButton("Yes") { _, _ -> askNumber(login) }
+            .setNegativeButton("No") { _, _ -> work("Login refused") { MatrixFiles.deny(this, me, login); null } }
+            .setCancelable(false).show()
+    }
+    private fun askNumber(login: MatrixFiles.Login) {
+        AlertDialog.Builder(this)
+            .setTitle("Which number is on the drive's screen?")
+            .setItems(login.choices.map { it.toString() }.toTypedArray()) { _, i ->
+                work("Your drive is paired") { MatrixFiles.approve(this, me, login, login.choices[i]) }
+            }
+            .setNegativeButton("Cancel login") { _, _ -> work("Login refused") { MatrixFiles.deny(this, me, login); null } }
+            .setCancelable(false).show()
+    }
+
+    private fun askPassword() {
+        val pw = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; hint = "Password" }
+        AlertDialog.Builder(this).setTitle("Turn on Matrix Files").setMessage("Type the password for $me.").setView(boxed(pw))
+            .setPositiveButton("Turn on") { _, _ -> work("Matrix Files is on") { MatrixFiles.turnOn(this, me, pw.text.toString()); null } }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun askUnpair() {
+        AlertDialog.Builder(this).setTitle("Unpair the drive?").setMessage("It stops getting your files. Files already saved on it stay there.")
+            .setPositiveButton("Unpair") { _, _ -> work("Drive unpaired") { MatrixFiles.unpair(this, me); null } }
+            .setNegativeButton("Cancel", null).show()
+    }
+
+    private fun askWhere(uris: List<Uri>) {
+        AlertDialog.Builder(this).setTitle("Where on the drive?")
+            .setItems(arrayOf("Add at root", "Put in a folder…")) { _, i -> if (i == 0) send(uris, "") else askFolder(uris) }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun askFolder(uris: List<Uri>) {
+        val f = EditText(this).apply { hint = "Photos or Work/2026"; isSingleLine = true }
+        AlertDialog.Builder(this).setTitle("Folder name").setMessage("It's made on the drive if it isn't there yet.").setView(boxed(f))
+            .setPositiveButton("Send") { _, _ -> send(uris, f.text.toString().trim()) }
+            .setNegativeButton("Cancel", null).show()
+    }
+    private fun send(uris: List<Uri>, dest: String) = uris.forEach { MatrixFiles.send(this, me, it, dest) }
+
+    // Runs [job] in the background; it returns null when it worked, or what went wrong.
+    private fun work(done: String, job: () -> String?) {
+        lifecycleScope.launch {
+            val problem = try { withContext(Dispatchers.IO) { job() } } catch (e: CancellationException) { throw e } catch (e: Exception) { e.message ?: "Something went wrong" }
+            asking = false
+            Toast.makeText(this@MatrixFilesActivity, problem ?: done, Toast.LENGTH_LONG).show()
+            check()
+        }
+    }
+
+    private fun boxed(v: View) = FrameLayout(this).apply { val p = (20 * dp).toInt(); setPadding(p, 0, p, 0); addView(v) }
+    private fun text(s: String, size: Float = 15f, bold: Boolean = false) = TextView(this).apply {
+        text = s; textSize = size; if (bold) setTypeface(null, Typeface.BOLD)
+        setTextColor(ContextCompat.getColor(context, R.color.wa_text))
+        setPadding(0, (4 * dp).toInt(), 0, (4 * dp).toInt())
+    }
+
+    companion object { const val DOWNLOAD_URL = "https://moonhpro4.github.io/matrix-messenger/download/" }
+}

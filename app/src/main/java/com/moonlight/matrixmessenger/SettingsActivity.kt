@@ -1,5 +1,7 @@
 package com.moonlight.matrixmessenger
 
+import kotlinx.coroutines.launch
+import androidx.lifecycle.lifecycleScope
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -104,6 +106,28 @@ class SettingsActivity : AppCompatActivity() {
             "Username: ${identity.username}   ·   Subdomain: ${identity.subdomain}"
         } else {
             username
+        }
+
+        // "More stuff" is this same screen showing its other group of options.
+        if (intent.getBooleanExtra("more", false)) {
+            findViewById<TextView>(R.id.settingsTitle).text = "More stuff"
+            findViewById<android.view.View>(R.id.mainRows).visibility = android.view.View.GONE
+            findViewById<android.view.View>(R.id.moreRows).visibility = android.view.View.VISIBLE
+        }
+        val who = username ?: SessionManager.getSession(this) ?: ""
+        findViewById<TextView>(R.id.moreRow).setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java).putExtra("username", who).putExtra("more", true))
+        }
+        findViewById<TextView>(R.id.editProfileRow).setOnClickListener {
+            startActivity(Intent(this, WelcomeActivity::class.java).putExtra("username", who).putExtra("editOnly", true))
+        }
+        findViewById<TextView>(R.id.meetRow).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("Matrix Meet")
+                .setItems(arrayOf("New meeting", "Join a meeting")) { _, which ->
+                    if (which == 0) lifecycleScope.launch { Meet.start(this@SettingsActivity, who) } else Meet.askToJoin(this)
+                }
+                .show()
         }
 
         findViewById<TextView>(R.id.accountRow).setOnClickListener {
