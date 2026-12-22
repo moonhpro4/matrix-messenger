@@ -14,7 +14,7 @@ jobs:
         include:
           - os: windows-latest
             args: "--no-bundle"
-          - os: macos-15
+          - os: macos-15-intel
             args: "--target universal-apple-darwin --bundles app"
     runs-on: ${{ matrix.os }}
     defaults:
