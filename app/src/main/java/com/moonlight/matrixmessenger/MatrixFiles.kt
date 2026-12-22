@@ -55,11 +55,13 @@ object MatrixFiles {
     private fun mine(context: Context, me: String) =
         JSONObject().put("account", me).put("secret", secret(context, me) ?: throw IllegalStateException("Turn on Matrix Files first"))
 
-    data class Status(val paired: Boolean, val queued: Set<String>)
+    // room: the biggest file that fits right now, or null if the drive hasn't said yet.
+    data class Status(val paired: Boolean, val queued: Set<String>, val room: Long?, val maxFile: Long?)
     fun status(context: Context, me: String): Status {
         val j = post("/status", mine(context, me))
         val ids = j.optJSONArray("queuedIds") ?: JSONArray()
-        return Status(j.optBoolean("paired"), (0 until ids.length()).map { ids.getString(it) }.toSet())
+        return Status(j.optBoolean("paired"), (0 until ids.length()).map { ids.getString(it) }.toSet(),
+            if (j.isNull("room")) null else j.getLong("room"), if (j.isNull("maxFile")) null else j.getLong("maxFile"))
     }
 
     data class Login(val requestId: String, val choices: List<Int>)
@@ -102,14 +104,30 @@ object MatrixFiles {
         scope.launch {
             val tmp = File.createTempFile("drive", ".tmp", app.cacheDir)
             try {
-                app.contentResolver.openInputStream(uri)?.use { i -> tmp.outputStream().use { i.copyTo(it) } }
-                    ?: throw IllegalStateException("Couldn't read that file")
-                val id = FileService.upload(tmp, name, mime, onProgress = { done, total ->
-                    val p = if (total > 0) (done * 100 / total).toInt() else 0
-                    if (p != s.percent) { s.percent = p; changed() }
-                })
-                post("/inbox/send", mine(app, me).put("fileId", id).put("name", name).put("size", tmp.length()).put("mime", mime).put("dest", dest))
-                s.fileId = id
+                val size = sizeOf(app, uri)
+                val st = status(app, me)
+                if (st.room != null && size > st.room) {
+                    val fat = st.maxFile != null && size > st.maxFile
+                    throw IllegalStateException(if (fat) "This drive is FAT32, which can't hold files over 4 GB"
+                        else "This is ${MessageContent.formatSize(size)}, but the drive has room for ${MessageContent.formatSize(st.room)}")
+                }
+                val ids = JSONArray()
+                var done = 0L
+                (app.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Couldn't read that file")).use { input ->
+                    while (true) {
+                        val n = copyPiece(input, tmp)
+                        if (n == 0L) break
+                        val before = done
+                        ids.put(sendPiece(tmp, name, mime) { sent ->
+                            val p = ((before + sent) * 100 / size).toInt().coerceIn(0, 100)
+                            if (p != s.percent) { s.percent = p; changed() }
+                        })
+                        done += n
+                    }
+                }
+                if (done != size) throw IllegalStateException("The file changed while it was being sent")
+                post("/inbox/send", mine(app, me).put("fileId", ids.getString(0)).put("pieces", ids).put("name", name).put("size", size).put("mime", mime).put("dest", dest))
+                s.fileId = ids.getString(0)
                 s.stage = Stage.WAITING
             } catch (e: Exception) {
                 s.error = e.message ?: "Couldn't send it"
@@ -117,6 +135,48 @@ object MatrixFiles {
             } finally {
                 tmp.delete()
                 changed()
+            }
+        }
+    }
+
+    private const val PIECE = 32L * 1024 * 1024
+
+    private fun sizeOf(app: Context, uri: Uri): Long {
+        val told = FileService.describe(app, uri).second
+        if (told > 0) return told
+        // Some apps don't say: count it.
+        val buf = ByteArray(256 * 1024)
+        var n = 0L
+        app.contentResolver.openInputStream(uri)?.use { while (true) { val r = it.read(buf); if (r < 0) break; n += r } }
+        return n.also { if (it == 0L) throw IllegalStateException("The file is empty") }
+    }
+
+    private fun copyPiece(input: java.io.InputStream, to: File): Long {
+        val buf = ByteArray(256 * 1024)
+        var n = 0L
+        to.outputStream().use { out ->
+            while (n < PIECE) {
+                val r = input.read(buf, 0, minOf(buf.size.toLong(), PIECE - n).toInt())
+                if (r < 0) break
+                out.write(buf, 0, r)
+                n += r
+            }
+        }
+        return n
+    }
+
+    // Uploads one piece, trying again if the connection drops, then waits until it's in cloud
+    // storage so a huge file never piles up on the server's own small disk.
+    private suspend fun sendPiece(piece: File, name: String, mime: String, onSent: (Long) -> Unit): String {
+        var tries = 0
+        while (true) {
+            try {
+                val id = FileService.upload(piece, name, mime, onProgress = { sent, _ -> onSent(sent) })
+                for (i in 1..60) { if (FileService.ackStored(id)) break; kotlinx.coroutines.delay(1000) }
+                return id
+            } catch (e: Exception) {
+                if (++tries >= 6) throw e
+                kotlinx.coroutines.delay(tries * 3000L)
             }
         }
     }

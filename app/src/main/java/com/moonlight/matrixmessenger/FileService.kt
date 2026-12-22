@@ -248,6 +248,11 @@ object FileService {
     }
 
     // Recipient has the file: the server deletes its copy.
+    // Says the server's own copy isn't needed; true once the cloud has the file.
+    fun ackStored(fileId: String): Boolean = try {
+        JSONObject(request("POST", "$base/files/$fileId/ack", ByteArray(0), "application/json")).optBoolean("stored")
+    } catch (e: Exception) { false }
+
     fun ack(fileId: String) {
         request("POST", "$base/files/$fileId/ack", ByteArray(0), "application/json")
     }

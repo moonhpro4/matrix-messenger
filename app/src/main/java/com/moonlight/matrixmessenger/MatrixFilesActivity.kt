@@ -35,6 +35,7 @@ class MatrixFilesActivity : AppCompatActivity() {
     private var poll: Job? = null
     private var paired: Boolean? = null
     private var asking = false
+    private var room: Long? = null
 
     private val pick = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) askWhere(uris) }
 
@@ -68,6 +69,7 @@ class MatrixFilesActivity : AppCompatActivity() {
             val before = MatrixFiles.sends.filter { it.stage == MatrixFiles.Stage.WAITING }
             val (s, login) = withContext(Dispatchers.IO) { MatrixFiles.status(this@MatrixFilesActivity, me) to MatrixFiles.waitingLogin(this@MatrixFilesActivity, me) }
             paired = s.paired
+            room = s.room
             if (s.paired) MatrixFiles.markSaved(me, s.queued, before)
             draw()
             if (login != null && !asking) askIfYou(login)
@@ -84,7 +86,8 @@ class MatrixFilesActivity : AppCompatActivity() {
             main.text = "Turn on Matrix Files"
             main.setOnClickListener { askPassword() }
         } else if (paired == true) {
-            state.text = "✅ Your drive is paired. Files arrive when it's plugged in, open and online."
+            state.text = "✅ Your drive is paired. Files arrive when it's plugged in, open and online." +
+                (room?.let { "\n\nBiggest file that fits now: ${MessageContent.formatSize(it)}" } ?: "")
             main.text = "Send files"
             main.setOnClickListener { pick.launch("*/*") }
         } else if (paired == false) {

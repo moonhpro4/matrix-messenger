@@ -174,35 +174,46 @@ function mark(f, cls, msg) { const r = row(f); r.el.className = "file " + cls; r
 
 async function receive(f) {
   mark(f, "", "Downloading…");
-  let r;
-  try { r = await fetch(`${API}/files/${f.fileId}/download`, { cache: "no-store" }); } catch (e) { throw new Error("No internet connection"); }
-  if (r.status === 404 || r.status === 410) throw Object.assign(new Error("This file is no longer on the server"), { gone: true });
-  if (!r.ok) throw new Error("Server error (" + r.status + ")");
-  const total = Number(r.headers.get("Content-Length")) || f.size;
-  const id = await invoke("start_file", { drive, dest: f.dest || "", name: f.name, size: total });
+  const id = await invoke("start_file", { drive, dest: f.dest || "", name: f.name, size: f.size });
   try {
-    const reader = r.body.getReader(); let got = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      await invoke("append_chunk", value, { headers: { transfer: String(id) } });
-      got += value.length; row(f).i.style.width = Math.min(100, got / (total || 1) * 100) + "%";
+    let got = 0;
+    for (const piece of f.pieces || [f.fileId]) {
+      const bytes = await getPiece(piece);
+      for (let i = 0; i < bytes.length; i += 4194304) {
+        const part = bytes.subarray(i, i + 4194304);
+        await invoke("append_chunk", part, { headers: { transfer: String(id) } });
+        got += part.length; row(f).i.style.width = Math.min(100, got / (f.size || 1) * 100) + "%";
+      }
     }
     return await invoke("finish_file", { id });
   } catch (e) { await invoke("cancel_file", { id }).catch(() => {}); throw e; }
+}
+// One piece (32 MB at most), tried a few times so a wifi blip doesn't restart a huge file.
+async function getPiece(id) {
+  for (let tries = 1; ; tries++) {
+    try {
+      const r = await fetch(`${API}/files/${id}/download`, { cache: "no-store" });
+      if (r.status === 404 || r.status === 410) throw Object.assign(new Error("This file is no longer on the server"), { gone: true });
+      if (!r.ok) throw new Error("Server error (" + r.status + ")");
+      return new Uint8Array(await r.arrayBuffer());
+    } catch (e) { if (e.gone || tries >= 6) throw e.gone ? e : new Error("The connection dropped"); await wait(tries * 1500); }
+  }
 }
 async function listen() {
   const mine = ++run;
   show("listen"); $("who").textContent = config.account;
   while (run === mine) {
     try {
-      const { files } = await api("/drive/inbox", { auth: true });
+      const d = (await invoke("list_drives")).find((x) => x.path === drive);
+      if (!d) throw new Error("The USB drive isn't plugged in");
+      // Tells your phone how much fits: the limit is whatever this drive has room for.
+      const { files } = await api(`/drive/inbox?free=${d.usable}&maxFile=${d.max_file}`, { auth: true });
       $("dot").classList.remove("off"); $("state").textContent = files.length ? "Receiving…" : "Waiting for files…";
       for (const f of files) {
         if (run !== mine) return;
         try {
           // Saved already but the server wasn't told (internet dropped): don't save it twice.
-          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); fetch(`${API}/files/${f.fileId}/ack`, { method: "POST" }).catch(() => {}); }
+          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); }
           await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } });
         } catch (e) {
           if (e.status === 401) throw e;

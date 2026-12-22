@@ -20,6 +20,8 @@ struct Drive {
     label: String,
     free: u64,
     total: u64,
+    usable: u64,
+    max_file: u64,
 }
 
 struct Incoming {
@@ -56,6 +58,8 @@ fn usable_drives() -> Vec<Drive> {
             label: d.name().to_string_lossy().into(),
             free: d.available_space(),
             total: d.total_space(),
+            usable: d.available_space().saturating_sub(reserve(d.total_space())),
+            max_file: max_file(&d.file_system().to_string_lossy()),
         })
         .collect()
 }
@@ -63,6 +67,11 @@ fn usable_drives() -> Vec<Drive> {
 /// Every command checks the drive again, so nothing can be written anywhere else.
 fn check_drive(path: &str) -> Result<Drive, String> {
     usable_drives().into_iter().find(|d| d.path == path).ok_or_else(|| "That USB drive isn't plugged in.".into())
+}
+
+/// FAT32 can't hold a single file of 4 GB or more. 0 means there's no such limit.
+fn max_file(fs: &str) -> u64 {
+    if ["fat32", "fat", "vfat", "msdos"].contains(&fs.to_lowercase().as_str()) { u32::MAX as u64 } else { 0 }
 }
 
 /// Space always left empty: 2% of the drive, at least 20 MB.
@@ -140,8 +149,11 @@ fn delete_config(drive: String) -> Result<(), String> {
 #[tauri::command]
 fn start_file(state: State<Transfers>, drive: String, dest: String, name: String, size: u64) -> Result<u32, String> {
     let d = check_drive(&drive)?;
-    if d.free < size.saturating_add(reserve(d.total)) {
+    if d.usable < size {
         return Err("Not enough space on the drive".into());
+    }
+    if d.max_file > 0 && size > d.max_file {
+        return Err("This drive is FAT32, which can't hold files over 4 GB. Format it as exFAT for bigger files.".into());
     }
     let folder = target_folder(Path::new(&d.path), &dest);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
@@ -237,6 +249,13 @@ mod tests {
         assert_eq!(free_name(&d, "a.jpg"), d.join("a (2).jpg"));
         assert_eq!(free_name(&d, "b.jpg"), d.join("b.jpg"));
         fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn fat32_has_a_file_limit() {
+        assert_eq!(max_file("FAT32"), 4_294_967_295);
+        assert_eq!(max_file("exFAT"), 0);
+        assert_eq!(max_file("NTFS"), 0);
     }
 
     #[test]
