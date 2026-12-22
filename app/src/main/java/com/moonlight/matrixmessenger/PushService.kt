@@ -32,6 +32,7 @@ class PushService : FirebaseMessagingService() {
                     }
                 }
                 "drive-login" -> MatrixFiles.notifyLogin(applicationContext, me)
+                "drive-reset" -> MatrixFiles.notifyTakeOver(applicationContext, me)
                 "message" -> Inbox.checkMessages(applicationContext, me, data["sender"])
             }
         } catch (e: Exception) {

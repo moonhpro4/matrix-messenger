@@ -14,7 +14,7 @@ jobs:
         include:
           - os: windows-latest
             args: "--no-bundle"
-          - os: macos-latest
+          - os: macos-15
             args: "--target universal-apple-darwin --bundles app"
     runs-on: ${{ matrix.os }}
     defaults:
@@ -25,7 +25,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+          targets: ${{ startsWith(matrix.os, 'macos') && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: desktop-files/src-tauri
@@ -56,7 +56,8 @@ jobs:
 
   publish:
     needs: build
-    if: github.ref == 'refs/heads/main'
+    # A missing Mac build doesn't hold back Windows.
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -68,8 +69,10 @@ jobs:
       - name: Push to the matrix-files branch (used by the download page)
         run: |
           cd out
+          [ -f "CLICK ME FOR UPLOADS.exe" ] || exit 1
+          size() { stat -c %s "$1" 2>/dev/null || echo null; }
           printf '{"build":%s,"windows":%s,"mac":%s}\n' "${{ github.run_number }}" \
-            "$(stat -c %s "CLICK ME FOR UPLOADS.exe")" "$(stat -c %s "CLICK ME FOR UPLOADS (Mac).zip")" > info.json
+            "$(size "CLICK ME FOR UPLOADS.exe")" "$(size "CLICK ME FOR UPLOADS (Mac).zip")" > info.json
           git init -q -b matrix-files
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

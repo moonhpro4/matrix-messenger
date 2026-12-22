@@ -29,6 +29,9 @@ object MatrixFiles {
     private fun secretFile(context: Context, me: String) = File(context.noBackupFilesDir, "drive-" + me.replace(Regex("[^a-z0-9@._+-]"), "_"))
     fun secret(context: Context, me: String): String? = secretFile(context, me).takeIf { it.exists() }?.readText()
 
+    // The server says another phone has taken over: this one lets go.
+    fun forget(context: Context, me: String) { secretFile(context, me).delete() }
+
     // Blocking.
     private fun post(path: String, body: JSONObject): JSONObject {
         val conn = URL(CloudflareKvClient.SERVER_BASE + "/drive" + path).openConnection() as HttpURLConnection
@@ -52,16 +55,42 @@ object MatrixFiles {
         secretFile(context, me).writeText(s)
     }
 
+    // ---- lost the old phone: this one takes over after a day ----
+    private fun ticketFile(context: Context, me: String) = File(context.noBackupFilesDir, "drivereset-" + me.replace(Regex("[^a-z0-9@._+-]"), "_"))
+    private fun ticket(context: Context, me: String) = ticketFile(context, me).takeIf { it.exists() }?.let { try { JSONObject(it.readText()) } catch (e: Exception) { null } }
+    // When this phone can take over (this phone's clock), or null if it hasn't asked.
+    fun takeOverAt(context: Context, me: String): Long? = ticket(context, me)?.optLong("at")
+
+    fun askTakeOver(context: Context, me: String, password: String) {
+        val j = post("/phone/reset", JSONObject().put("account", me).put("password", password))
+        ticketFile(context, me).writeText(JSONObject().put("ticket", j.getString("ticket")).put("at", System.currentTimeMillis() + j.getLong("waitMs")).toString())
+    }
+    // True once this phone has taken over. Throws if the request was stopped.
+    fun tryTakeOver(context: Context, me: String): Boolean {
+        val t = ticket(context, me) ?: return false
+        try {
+            secretFile(context, me).writeText(post("/phone/reset/finish", JSONObject().put("account", me).put("ticket", t.getString("ticket"))).getString("secret"))
+        } catch (e: Refused) {
+            if (e.code == 425) return false
+            if (e.code == 410) ticketFile(context, me).delete()
+            throw e
+        }
+        ticketFile(context, me).delete()
+        return true
+    }
+    fun stopTakeOver(context: Context, me: String, password: String) { post("/phone/reset/stop", mine(context, me).put("password", password)) }
+
     private fun mine(context: Context, me: String) =
         JSONObject().put("account", me).put("secret", secret(context, me) ?: throw IllegalStateException("Turn on Matrix Files first"))
 
     // room: the biggest file that fits right now, or null if the drive hasn't said yet.
-    data class Status(val paired: Boolean, val queued: Set<String>, val room: Long?, val maxFile: Long?)
+    data class Status(val paired: Boolean, val queued: Set<String>, val room: Long?, val maxFile: Long?, val resetIn: Long?)
     fun status(context: Context, me: String): Status {
         val j = post("/status", mine(context, me))
         val ids = j.optJSONArray("queuedIds") ?: JSONArray()
         return Status(j.optBoolean("paired"), (0 until ids.length()).map { ids.getString(it) }.toSet(),
-            if (j.isNull("room")) null else j.getLong("room"), if (j.isNull("maxFile")) null else j.getLong("maxFile"))
+            if (j.isNull("room")) null else j.getLong("room"), if (j.isNull("maxFile")) null else j.getLong("maxFile"),
+            if (j.isNull("resetIn")) null else j.getLong("resetIn"))
     }
 
     data class Login(val requestId: String, val choices: List<Int>)
@@ -186,7 +215,12 @@ object MatrixFiles {
         sentBefore.filter { it.account == me && it.stage == Stage.WAITING && it.fileId !in queued }.forEach { it.stage = Stage.DONE }
     }
 
-    fun notifyLogin(context: Context, me: String) {
+    fun notifyLogin(context: Context, me: String) =
+        notice(context, me, "Someone is logging in to your USB drive", "Is this you? Tap to check.", 5 * 60 * 1000L)
+    fun notifyTakeOver(context: Context, me: String) =
+        notice(context, me, "Another phone wants to use Matrix Files", "Not you? Tap to stop it.", 24 * 3600 * 1000L)
+
+    private fun notice(context: Context, me: String, title: String, message: String, lasts: Long) {
         if (secret(context, me) == null) return
         val open = PendingIntent.getActivity(
             context, NOTIF_ID, Intent(context, MatrixFilesActivity::class.java).putExtra("username", me),
@@ -194,10 +228,10 @@ object MatrixFiles {
         )
         val n = NotificationCompat.Builder(context, NotificationChannels.MESSAGES)
             .setSmallIcon(android.R.drawable.stat_notify_chat)
-            .setContentTitle("Someone is logging in to your USB drive")
-            .setContentText("Is this you? Tap to check.")
+            .setContentTitle(title)
+            .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setTimeoutAfter(5 * 60 * 1000L)
+            .setTimeoutAfter(lasts)
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()

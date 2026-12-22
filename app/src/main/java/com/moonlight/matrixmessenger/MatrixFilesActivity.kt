@@ -36,6 +36,7 @@ class MatrixFilesActivity : AppCompatActivity() {
     private var paired: Boolean? = null
     private var asking = false
     private var room: Long? = null
+    private var toldAboutReset = false
 
     private val pick = registerForActivityResult(ActivityResultContracts.GetMultipleContents()) { uris -> if (uris.isNotEmpty()) askWhere(uris) }
 
@@ -64,7 +65,15 @@ class MatrixFilesActivity : AppCompatActivity() {
     override fun onPause() { super.onPause(); poll?.cancel(); MatrixFiles.listener = null }
 
     private suspend fun check() {
-        if (MatrixFiles.secret(this, me) == null) return draw()
+        if (MatrixFiles.secret(this, me) == null) {
+            val at = MatrixFiles.takeOverAt(this, me)
+            if (at != null && System.currentTimeMillis() >= at) try {
+                if (withContext(Dispatchers.IO) { MatrixFiles.tryTakeOver(this@MatrixFilesActivity, me) }) say("This phone now has Matrix Files. Pair your drive again.")
+            } catch (e: CancellationException) { throw e
+            } catch (e: MatrixFiles.Refused) { if (e.code == 410) say("The request was stopped. If that wasn't you, change your password.")
+            } catch (e: Exception) { /* no connection: next time */ }
+            return draw()
+        }
         try {
             val before = MatrixFiles.sends.filter { it.stage == MatrixFiles.Stage.WAITING }
             val (s, login) = withContext(Dispatchers.IO) { MatrixFiles.status(this@MatrixFilesActivity, me) to MatrixFiles.waitingLogin(this@MatrixFilesActivity, me) }
@@ -73,7 +82,14 @@ class MatrixFilesActivity : AppCompatActivity() {
             if (s.paired) MatrixFiles.markSaved(me, s.queued, before)
             draw()
             if (login != null && !asking) askIfYou(login)
+            else if (s.resetIn != null && !asking && !toldAboutReset) askAboutReset(s.resetIn)
         } catch (e: CancellationException) { throw e
+        } catch (e: MatrixFiles.Refused) {
+            if (e.code != 401) return
+            MatrixFiles.forget(this, me)
+            paired = null
+            say("Matrix Files moved to another phone.")
+            draw()
         } catch (e: Exception) { if (paired == null) state.text = "Couldn't reach the server. Trying again…" }
     }
 
@@ -81,7 +97,12 @@ class MatrixFilesActivity : AppCompatActivity() {
         val on = MatrixFiles.secret(this, me) != null
         unpair.visibility = if (on && paired == true) View.VISIBLE else View.GONE
         main.visibility = if (!on || paired == true) View.VISIBLE else View.GONE
-        if (!on) {
+        val takeOver = MatrixFiles.takeOverAt(this, me)
+        if (!on && takeOver != null) {
+            state.text = "⏳ This phone can take over " + android.text.format.DateUtils.getRelativeDateTimeString(this, takeOver, 60_000L, 7 * 86_400_000L, 0) +
+                ". Open this screen then to finish.\n\nThe wait is there so someone who stole your password can't do this without you noticing."
+            main.visibility = View.GONE
+        } else if (!on) {
             state.text = "Turn it on here first. This phone will then be the only one that can approve a drive."
             main.text = "Turn on Matrix Files"
             main.setOnClickListener { askPassword() }
@@ -126,11 +147,38 @@ class MatrixFilesActivity : AppCompatActivity() {
             .setCancelable(false).show()
     }
 
-    private fun askPassword() {
-        val pw = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; hint = "Password" }
-        AlertDialog.Builder(this).setTitle("Turn on Matrix Files").setMessage("Type the password for $me.").setView(boxed(pw))
-            .setPositiveButton("Turn on") { _, _ -> work("Matrix Files is on") { MatrixFiles.turnOn(this, me, pw.text.toString()); null } }
+    private fun askAboutReset(inMs: Long) {
+        toldAboutReset = true
+        val hours = (inMs / 3_600_000L + 1).coerceAtMost(24)
+        AlertDialog.Builder(this)
+            .setTitle("Another phone wants to take over Matrix Files")
+            .setMessage("It can do that in about $hours hour${if (hours == 1L) "" else "s"}. Is this you?\n\nIf not, stop it, then change your password.")
+            .setPositiveButton("Yes, it's me", null)
+            .setNegativeButton("No, stop it") { _, _ -> withPassword("Stop the other phone", "Stop it") { work("Stopped. Now change your password.") { MatrixFiles.stopTakeOver(this, me, it); null } } }
+            .show()
+    }
+    private fun offerTakeOver() {
+        AlertDialog.Builder(this).setTitle("Matrix Files is on another phone")
+            .setMessage("Lost that phone, or reinstalled the app? This phone can take over after 24 hours. The other phone is told and can stop it. You'll need to pair your drive again.")
+            .setPositiveButton("Take over") { _, _ -> withPassword("Take over Matrix Files", "Ask") { work("Asked. Come back in 24 hours.") { MatrixFiles.askTakeOver(this, me, it); null } } }
             .setNegativeButton("Cancel", null).show()
+    }
+    private fun withPassword(title: String, button: String, then: (String) -> Unit) {
+        val pw = EditText(this).apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD; hint = "Password" }
+        AlertDialog.Builder(this).setTitle(title).setMessage("Type the password for $me.").setView(boxed(pw))
+            .setPositiveButton(button) { _, _ -> then(pw.text.toString()) }.setNegativeButton("Cancel", null).show()
+    }
+    private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    private fun askPassword() = withPassword("Turn on Matrix Files", "Turn on") { pw ->
+        lifecycleScope.launch {
+            try {
+                withContext(Dispatchers.IO) { MatrixFiles.turnOn(this@MatrixFilesActivity, me, pw) }
+                say("Matrix Files is on")
+                check()
+            } catch (e: CancellationException) { throw e
+            } catch (e: Exception) { if (e is MatrixFiles.Refused && e.code == 409) offerTakeOver() else say(e.message ?: "Something went wrong") }
+        }
     }
     private fun askUnpair() {
         AlertDialog.Builder(this).setTitle("Unpair the drive?").setMessage("It stops getting your files. Files already saved on it stay there.")
