@@ -501,6 +501,35 @@ const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---------- server ----------
+// Logging in gives this browser a session key. It goes with every request to our server, so
+// the server knows whose chats it may hand over.
+let session = localStorage.getItem("mm.session");
+function setSession(key) { session = key || null; if (key) localStorage.setItem("mm.session", key); else localStorage.removeItem("mm.session"); }
+const plainFetch = window.fetch.bind(window);
+window.fetch = async (url, o = {}) => {
+  const ours = session && typeof url === "string" && url.startsWith(API + "/") && !(o.headers && o.headers.Authorization);
+  if (!ours) return plainFetch(url, o);
+  const used = session, r = await plainFetch(url, { ...o, headers: { ...o.headers, Authorization: "Bearer " + used } });
+  if (r.status === 401 && used === session && !url.startsWith(API + "/session/")) askLoginAgain();
+  return r;
+};
+async function sessionCall(path, body) {
+  let r;
+  try { r = await fetch(API + "/session" + path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) }); }
+  catch (e) { throw new Error("Couldn't reach the server. It may be waking up, try again in a moment."); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Server error (" + r.status + ")");
+  if (j.session) setSession(j.session);
+  return j;
+}
+// Signed in before there were session keys, or the password was changed somewhere else.
+function askLoginAgain() {
+  const who = parseId(me || "");
+  setSession(null);
+  if (me) logout();
+  if (who) { $("lgUser").value = who.user; $("lgSub").value = who.sub; }
+  $("lgErr").textContent = "Please log in again. Your chats are safe.";
+}
 async function kvGet(key) {
   const r = await fetch(API + "/kv/" + encodeURIComponent(key), { cache: "no-store" });
   if (r.status === 404) return null;
@@ -601,28 +630,8 @@ const norm = (s) => { const id = parseId(s); return id ? full(id) : String(s).tr
 const convKey = (a, b) => { const s = [norm(a), norm(b)].sort(); return "messages:" + s[0] + ":" + s[1]; };
 const isOfficial = (s) => { const id = parseId(s); return !!id && id.user === "matrix" && id.sub === OFFICIAL_SUB; };
 
-// ---------- passwords (PBKDF2-SHA256, same as the app) ----------
 const b64 = (bytes) => btoa(String.fromCharCode(...bytes));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-async function pbkdf2(pw, salt, iter, bits) {
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(pw), "PBKDF2", false, ["deriveBits"]);
-  return new Uint8Array(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations: iter }, key, bits));
-}
-async function hashPassword(pw) {
-  const salt = crypto.getRandomValues(new Uint8Array(16));
-  return "100000." + b64(salt) + "." + b64(await pbkdf2(pw, salt, 100000, 256));
-}
-async function verifyPassword(pw, stored) {
-  const p = String(stored).split(".");
-  if (p.length !== 3) return false;
-  const iter = parseInt(p[0], 10);
-  if (!iter) return false;
-  const expected = unb64(p[2]);
-  const got = await pbkdf2(pw, unb64(p[1]), iter, expected.length * 8);
-  let diff = 0;
-  for (let i = 0; i < expected.length; i++) diff |= got[i] ^ expected[i];
-  return diff === 0;
-}
 
 // ---------- accounts ----------
 async function getUser(identity) {
@@ -631,12 +640,7 @@ async function getUser(identity) {
   try { return parseObj(j); } catch (e) { return null; }
 }
 async function login(user, sub, pw) {
-  const id = { user: user.trim().toLowerCase(), sub: sub.trim().toLowerCase() };
-  const rec = await getUser(full(id));
-  if (!rec || !rec.passwordHash || !(await verifyPassword(pw, rec.passwordHash))) {
-    throw new Error("Incorrect username, subdomain, or password.");
-  }
-  return full(id);
+  return (await sessionCall("/login", { account: user.trim().toLowerCase() + "@" + sub.trim().toLowerCase(), password: pw })).identity;
 }
 async function getSubdomain(name) {
   const j = await kvGet("subdomain:" + name.trim().toLowerCase());
@@ -663,14 +667,7 @@ async function signUp(user, sub, pw, email) {
       ? "This subdomain is private and not accepting new accounts."
       : "That subdomain doesn't exist. Pick one of the suggestions, or create your own subdomain in the app.");
   }
-  const key = "user:" + sub + ":" + user;
-  if (await kvGet(key)) throw new Error("This username is already taken under that subdomain.");
-  email = (email || "").trim();
-  const rec = `{"username":${encStr(user)},"subdomain":${encStr(sub)},"passwordHash":${encStr(await hashPassword(pw))},` +
-    `"email":${email ? encStr(email) : "null"},"verified":false,"createdAt":${Math.floor(Date.now() / 1000)}}`;
-  await kvPut(key, rec);
-  if (email) await kvPut("emaillookup:" + email.toLowerCase(), user + "@" + sub);
-  return user + "@" + sub;
+  return (await sessionCall("/signup", { username: user, subdomain: sub, password: pw, email: (email || "").trim() })).identity;
 }
 
 // ---------- contacts, profiles ----------
@@ -744,14 +741,7 @@ async function sendMessage(from, to, text) {
     list.push(msg);
     await kvPut(convKey(from, to), encodeMessages(list));
   });
-  try { await addContact(from, to); await addContact(to, from); } catch (e) { /* not fatal */ }
-  if (isOfficial(from) && text.trim().toLowerCase() === VERIFY_PHRASE) {
-    try {
-      const key = "user:" + prefixOf(to);
-      const j = await kvGet(key);
-      if (j) await kvPut(key, j.replace(/"verified":(true|false)/, '"verified":true'));
-    } catch (e) { /* ignore */ }
-  }
+  try { await addContact(from, to); } catch (e) { /* not fatal */ }
   return msg;
 }
 
@@ -1038,7 +1028,7 @@ $("loginForm").onsubmit = async (e) => {
     $("lgPass").value = "";
     startApp();
   } catch (err) {
-    $("lgErr").textContent = err.message.startsWith("Incorrect") ? err.message : "Couldn't reach the server. It may be waking up, try again in a moment.";
+    $("lgErr").textContent = err.message;
   } finally {
     $("lgBtn").disabled = false; $("lgBtn").textContent = "Log in";
   }
@@ -2773,6 +2763,7 @@ async function editProfile() {
 function logout() {
   clearInterval(listTimer); clearInterval(chatTimer);
   stopAllAudio(false);
+  if (session) { sessionCall("/logout").catch(() => {}); setSession(null); }
   localStorage.removeItem("mm.me");
   me = null; peer = null; chatRows = []; profiles.clear();
   history.replaceState(null, "", location.pathname);
@@ -2862,6 +2853,7 @@ async function sharedJoin(token) {
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || "This link didn't work.");
     me = j.identity;
+    setSession(j.session);
     localStorage.setItem("mm.me", me);
     toast("Welcome to Matrix Shared!");
     afterSharedLogin();
@@ -3487,7 +3479,7 @@ loadIce();
 if (!window.crypto || !crypto.subtle) {
   document.body.innerHTML = '<p style="padding:40px;text-align:center">Please open Matrix Messenger Web over https.</p>';
 } else {
-  if (me && parseId(me)) startApp(); else showAuth("loginCard");
+  if (me && parseId(me) && session) startApp(); else { showAuth("loginCard"); if (me) askLoginAgain(); }
   // Opened from a Matrix Shared link or QR code: log in as that member.
   const joinToken = (location.hash.match(/join=([A-Za-z0-9_-]+)/) || [])[1];
   if (joinToken) sharedJoin(joinToken);

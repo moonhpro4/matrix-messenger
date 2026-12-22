@@ -87,6 +87,7 @@ object Push {
 
     private fun post(path: String, body: JSONObject): JSONObject? = try {
         val conn = URL(CloudflareKvClient.SERVER_BASE + path).openConnection() as HttpURLConnection
+        Session.sign(conn)
         try {
             conn.requestMethod = "POST"
             conn.doOutput = true

@@ -29,6 +29,7 @@ class CloudflareKvClient : KvStore {
         if (query.isBlank()) return emptyList()
         val url = URL("$serverBase/search?q=" + URLEncoder.encode(query, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         conn.requestMethod = "GET"
         return try {
             if (conn.responseCode !in 200..299) return emptyList()
@@ -52,6 +53,7 @@ class CloudflareKvClient : KvStore {
     fun subdomainMembers(subdomain: String): List<String> {
         val url = URL("$serverBase/subdomain/" + URLEncoder.encode(subdomain.trim().lowercase(), "UTF-8") + "/members")
         val conn = url.openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         return try {
             if (conn.responseCode !in 200..299) throw RuntimeException("Lookup failed (${conn.responseCode})")
             val json = org.json.JSONObject(readStream(conn.inputStream))
@@ -89,10 +91,12 @@ class CloudflareKvClient : KvStore {
     override fun get(key: String): String? {
         val url = URL(workerBase + URLEncoder.encode(key, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         conn.requestMethod = "GET"
 
         return try {
             val status = conn.responseCode
+            Session.check(used, status)
             if (status == 404) {
                 null
             } else if (status in 200..299) {
@@ -109,6 +113,7 @@ class CloudflareKvClient : KvStore {
     override fun put(key: String, value: String) {
         val url = URL(workerBase + URLEncoder.encode(key, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         conn.requestMethod = "PUT"
         conn.doOutput = true
         conn.setRequestProperty("Content-Type", "text/plain")
@@ -122,6 +127,7 @@ class CloudflareKvClient : KvStore {
             os.close()
 
             val status = conn.responseCode
+            Session.check(used, status)
             if (status == 507 || status == 413) {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw StorageFullException("Server storage is full ($status): $errorBody")
@@ -138,10 +144,12 @@ class CloudflareKvClient : KvStore {
     override fun delete(key: String) {
         val url = URL(workerBase + URLEncoder.encode(key, "UTF-8"))
         val conn = url.openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         conn.requestMethod = "DELETE"
 
         try {
             val status = conn.responseCode
+            Session.check(used, status)
             if (status !in 200..299) {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw RuntimeException("KV DELETE failed ($status): $errorBody")

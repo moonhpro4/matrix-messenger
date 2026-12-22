@@ -96,7 +96,7 @@ object SharedLogin {
                             val name = f[1].text.toString().trim().lowercase()
                             require(name.isNotEmpty()) { "Type your name." }
                             val r = AuthService().login(name + "+" + host.username, host.subdomain, f[2].text.toString())
-                            if (!r.success) throw IllegalArgumentException("That name or password isn't right for this host's Matrix Shared.")
+                            if (!r.success) throw IllegalArgumentException(r.errorMessage?.takeIf { !it.startsWith("Incorrect") } ?: "That name or password isn't right for this host's Matrix Shared.")
                             r.username!!
                         }
                         LoginActivity.finishLogin(activity, identity, isNewAccount = false)
@@ -130,7 +130,7 @@ object SharedLogin {
         }
         activity.lifecycleScope.launch {
             try {
-                val identity = withContext(Dispatchers.IO) { call("POST", "/join", JSONObject().put("token", token)).getString("identity") }
+                val identity = withContext(Dispatchers.IO) { call("POST", "/join", JSONObject().put("token", token)).let { Session.save(it.getString("session")); it.getString("identity") } }
                 Toast.makeText(activity, "Welcome to Matrix Shared!", Toast.LENGTH_SHORT).show()
                 LoginActivity.finishLogin(activity, identity, isNewAccount = false)
             } catch (e: Exception) {

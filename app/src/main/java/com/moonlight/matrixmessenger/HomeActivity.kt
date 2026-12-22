@@ -109,8 +109,17 @@ class HomeActivity : AppCompatActivity() {
         AccountSync.autoSaveIfDue(this, currentUsername)
     }
 
+    // The server no longer knows this phone's key: back to the login screen.
+    private fun sessionEnded(): Boolean {
+        if (Session.key != null || isFinishing) return false
+        startActivity(Intent(this, LoginActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+        finish()
+        return true
+    }
+
     override fun onResume() {
         super.onResume()
+        if (sessionEnded()) return
         Updater.resume(this)
         VoicePlayer.addListener(playerListener)
         updateMiniPlayer()
@@ -118,6 +127,7 @@ class HomeActivity : AppCompatActivity() {
         pollJob?.cancel()
         pollJob = lifecycleScope.launch {
             while (true) {
+                if (sessionEnded()) return@launch
                 checkBanned()
                 loadChats()
                 delay(10_000)
