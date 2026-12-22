@@ -261,6 +261,7 @@ object FileService {
 
     private fun request(method: String, url: String, body: ByteArray?, contentType: String?): String {
         val conn = URL(url).openConnection() as HttpURLConnection
+        val used = Session.sign(conn)
         try {
             conn.requestMethod = method
             conn.connectTimeout = API_TIMEOUT_MS
@@ -272,6 +273,7 @@ object FileService {
                 conn.outputStream.use { it.write(body) }
             }
             val code = conn.responseCode
+            Session.check(used, code)
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)
                 ?.bufferedReader()?.readText() ?: ""
             if (code == 410) throw FileGoneException()

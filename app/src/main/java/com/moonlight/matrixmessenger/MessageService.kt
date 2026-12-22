@@ -38,8 +38,6 @@ class MessageService(private val kv: KvStore) {
         private val WRITE_LOCK = Any()
     }
 
-    private val authService = AuthService(kv)
-
     private fun normalize(fullIdentity: String): String =
         Identity.parse(fullIdentity)?.full() ?: fullIdentity.trim().lowercase()
 
@@ -66,18 +64,8 @@ class MessageService(private val kv: KvStore) {
             kv.put(key, encodeMessages(existing))
         }
 
-        // Auto-add both people as contacts of each other, so a first
-        // message pops up on both sides without needing to add first.
+        // Add them to my contacts. The server adds me to theirs.
         contactService.addContact(normalize(from), normalize(to))
-        contactService.addContact(normalize(to), normalize(from))
-
-        // Verified-badge trigger: if the OFFICIAL matrix account sends the
-        // secret phrase to someone, that recipient becomes verified.
-        if (AuthService.isOfficialAccount(from) &&
-            text.trim().equals(AuthService.VERIFIED_TRIGGER_PHRASE, ignoreCase = true)
-        ) {
-            authService.markVerified(normalize(to))
-        }
 
         return message
     }

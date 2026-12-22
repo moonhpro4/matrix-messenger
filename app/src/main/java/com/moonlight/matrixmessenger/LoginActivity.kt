@@ -40,12 +40,8 @@ class LoginActivity : AppCompatActivity() {
         setContentView(R.layout.activity_login)
         flipper = findViewById(R.id.flipper)
 
-        // Silently provision the official account the first time any
-        // device runs the app, so it's always there to log into/message.
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { authService.ensureOfficialAccountExists() }
-            } catch (e: Exception) { /* not worth bothering the person about */ }
+        SessionManager.lastIdentity(this)?.let { who ->
+            Toast.makeText(this, "Please log in again as $who. Your chats are safe.", Toast.LENGTH_LONG).show()
         }
 
         findViewById<View>(R.id.logo).apply {

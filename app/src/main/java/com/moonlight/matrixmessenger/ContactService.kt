@@ -100,16 +100,8 @@ class ContactService(private val kv: KvStore) {
         return listMuted(owner).contains(contactNorm)
     }
 
-    private fun reportsKey() = "reports:all"
-
     fun reportContact(owner: String, contactIdentity: String, reason: String) {
-        val ownerNorm = Identity.parse(owner)?.full() ?: owner
-        val contactNorm = Identity.parse(contactIdentity)?.full() ?: contactIdentity
-        val existing = kv.get(reportsKey())
-        val current = if (existing != null) SimpleJsonArray.decode(existing).toMutableList() else mutableListOf()
-        val entry = """{"reportedBy":"$ownerNorm","reportedUser":"$contactNorm","reason":"${reason.replace("\"", "\\\"")}","timestamp":${java.time.Instant.now().epochSecond}}"""
-        current.add(entry)
-        kv.put(reportsKey(), SimpleJsonArray.encode(current))
+        Session.call("/report", org.json.JSONObject().put("about", Identity.parse(contactIdentity)?.full() ?: contactIdentity).put("reason", reason))
     }
 }
 
