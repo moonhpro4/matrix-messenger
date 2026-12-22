@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Matrix Files</title>
+<style>
+  :root { --bg:#12141c; --panel:#1e222f; --line:#2f3548; --text:#ecedf3; --dim:#9a9fb3; --violet:#6c63ff; --green:#3ed598; --red:#ff7b7b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; min-height:100vh; padding:28px 24px; }
+  h1 { font-size:22px; margin:0 0 4px; } p { color:var(--dim); margin:0 0 18px; }
+  .hidden { display:none !important; }
+  .drive { display:block; width:100%; text-align:left; background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:10px; font:inherit; cursor:pointer; }
+  .drive:hover, .drive:focus-visible { border-color:var(--violet); outline:none; }
+  .drive small { display:block; color:var(--dim); }
+  label { display:block; font-size:13px; color:var(--dim); margin-bottom:12px; }
+  input { display:block; width:100%; margin-top:4px; padding:11px 12px; border-radius:10px; border:1px solid var(--line); background:var(--panel); color:var(--text); font:inherit; }
+  input:focus { outline:2px solid var(--violet); border-color:transparent; }
+  .btn { width:100%; padding:13px; border:0; border-radius:12px; background:var(--violet); color:#fff; font:inherit; font-weight:600; cursor:pointer; }
+  .btn:disabled { opacity:.5; cursor:default; }
+  .link { background:none; border:0; color:var(--dim); font:inherit; font-size:13px; cursor:pointer; padding:10px 0; text-decoration:underline; }
+  .err { color:var(--red); min-height:22px; margin:8px 0; font-size:14px; }
+  .num { font-size:96px; font-weight:700; text-align:center; letter-spacing:4px; margin:18px 0; }
+  .status { display:flex; align-items:center; gap:10px; background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:16px; }
+  .dot { width:10px; height:10px; border-radius:50%; background:var(--green); flex:none; } .dot.off { background:var(--red); }
+  .file { border-bottom:1px solid var(--line); padding:10px 0; }
+  .file b { display:block; font-weight:500; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .file small { color:var(--dim); } .file.ok small { color:var(--green); } .file.bad small { color:var(--red); }
+  .bar { height:4px; border-radius:2px; background:var(--line); margin-top:6px; overflow:hidden; } .bar i { display:block; height:100%; width:0; background:var(--violet); }
+</style>
+</head>
+<body>
+<section id="drives" class="hidden">
+  <h1>Choose your USB drive</h1><p>Files sent to you will be saved on it. Nothing is saved on this computer.</p>
+  <div id="driveList"></div><button class="link" id="again">Look again</button>
+</section>
+<section id="login" class="hidden">
+  <h1>Log in</h1><p>Use your Matrix Messenger account. First turn on Matrix Files in the app on your phone.</p>
+  <form id="loginForm">
+    <label>Account<input id="acc" placeholder="name@subdomain" autocapitalize="off" autocomplete="off" spellcheck="false" required></label>
+    <label>Password<input id="pw" type="password" autocomplete="off" required></label>
+    <label>PIN for this drive (optional, 6 or more characters)<input id="pin" type="password" autocomplete="off"></label>
+    <p style="font-size:13px">With a PIN, someone who finds the drive can't use its login. You'll type it each time you open Matrix Files.</p>
+    <div class="err" id="loginErr" role="alert"></div><button class="btn" id="loginBtn">Log in</button>
+  </form>
+</section>
+<section id="wait" class="hidden">
+  <h1>Check your phone</h1><p>Open Matrix Files in Matrix Messenger, tap Yes, then pick this number:</p>
+  <div class="num" id="num"></div><button class="link" id="cancel">Cancel</button>
+</section>
+<section id="unlock" class="hidden">
+  <h1>Enter the PIN</h1><p>This drive's login is locked.</p>
+  <form id="unlockForm"><label>PIN<input id="pin2" type="password" autocomplete="off" required></label>
+  <div class="err" id="unlockErr" role="alert"></div><button class="btn">Unlock</button></form>
+  <button class="link" id="forget">Forgot the PIN? Log in again</button>
+</section>
+<section id="listen" class="hidden">
+  <h1>Matrix Files</h1><p id="who"></p>
+  <div class="status"><span class="dot" id="dot"></span><span id="state">Waiting for files…</span></div>
+  <div id="files"></div><button class="link" id="logout">Log out of this drive</button>
+</section>
+<script>
+"use strict";
+const API = "https://matrix-server-69u5.onrender.com";
+const invoke = (c, a, o) => window.__TAURI__.core.invoke(c, a, o);
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const size = (n) => n >= 1e9 ? (n / 1e9).toFixed(1) + " GB" : n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1e3)) + " KB";
+const text = (e) => String((e && e.message) || e);
+const show = (id) => document.querySelectorAll("section").forEach((s) => s.classList.toggle("hidden", s.id !== id));
+let drive = null, config = null, token = null, run = 0;   // run changes to stop an older loop
+
+async function api(path, { body, auth } = {}) {
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (auth) headers.Authorization = "Bearer " + token;
+  let r;
+  try { r = await fetch(API + path, { method: body ? "POST" : "GET", headers, body: body && JSON.stringify(body), cache: "no-store" }); }
+  catch (e) { throw new Error("No internet connection"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error(j.error || "Server error (" + r.status + ")"), { status: r.status });
+  return j;
+}
+
+// ---- the optional PIN locks the saved login ----
+const b64 = (b) => btoa(String.fromCharCode(...new Uint8Array(b)));
+const un64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+async function pinKey(pin, salt) {
+  const base = await crypto.subtle.importKey("raw", new TextEncoder().encode(pin), "PBKDF2", false, ["deriveKey"]);
+  return crypto.subtle.deriveKey({ name: "PBKDF2", hash: "SHA-256", salt, iterations: 600000 }, base, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+}
+async function lock(value, pin) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const data = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, await pinKey(pin, salt), new TextEncoder().encode(value));
+  return { salt: b64(salt), iv: b64(iv), data: b64(data) };
+}
+async function unlock(l, pin) {
+  const out = await crypto.subtle.decrypt({ name: "AES-GCM", iv: un64(l.iv) }, await pinKey(pin, un64(l.salt)), un64(l.data));
+  return new TextDecoder().decode(out);
+}
+
+// ---- drives ----
+async function pickDrive() {
+  run++; show("drives");
+  const list = await invoke("list_drives"), box = $("driveList");
+  box.textContent = "";
+  if (!list.length) { box.textContent = "No USB drive found. Plug one in, then look again."; return; }
+  for (const d of list) {
+    const b = document.createElement("button"), s = document.createElement("small");
+    b.className = "drive"; b.textContent = d.label || d.path;
+    s.textContent = `${d.path} · ${size(d.free)} free of ${size(d.total)}`;
+    b.append(s); b.onclick = () => useDrive(d.path); box.append(b);
+  }
+}
+async function useDrive(path) {
+  drive = path; config = null;
+  try { config = JSON.parse(await invoke("load_config", { drive })); } catch (e) { /* unreadable: log in again */ }
+  if (config && config.lock) return show("unlock");
+  if (config && config.token) { token = config.token; return listen(); }
+  show("login");
+}
+
+// ---- logging in, approved on the phone ----
+$("loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const pin = $("pin").value, account = $("acc").value.trim().toLowerCase();
+  if (pin && pin.length < 6) { $("loginErr").textContent = "The PIN needs 6 or more characters."; return; }
+  $("loginErr").textContent = ""; $("loginBtn").disabled = true;
+  const mine = ++run;
+  try {
+    const p = await api("/drive/pair/start", { body: { account, password: $("pw").value } });
+    $("pw").value = ""; $("num").textContent = p.number; show("wait");
+    for (;;) {
+      await wait(2000);
+      if (run !== mine) return;
+      let r; try { r = await api("/drive/pair/poll/" + p.requestId); } catch (x) { continue; }
+      if (run !== mine) return;
+      if (r.status === "pending") continue;
+      if (r.status !== "approved") throw new Error(r.status === "denied" ? "The login was refused on your phone." : "That took too long. Try again.");
+      token = r.driveToken;
+      config = { account, ...(pin ? { lock: await lock(token, pin) } : { token }) };
+      await invoke("save_config", { drive, json: JSON.stringify(config) });
+      $("pin").value = "";
+      return listen();
+    }
+  } catch (x) { if (run === mine) { show("login"); $("loginErr").textContent = text(x); } }
+  finally { $("loginBtn").disabled = false; }
+};
+$("cancel").onclick = () => { run++; show("login"); };
+$("unlockForm").onsubmit = async (e) => {
+  e.preventDefault();
+  try { token = await unlock(config.lock, $("pin2").value); } catch (x) { $("unlockErr").textContent = "That's not the PIN."; return; }
+  $("pin2").value = ""; $("unlockErr").textContent = ""; listen();
+};
+$("forget").onclick = $("logout").onclick = async () => {
+  run++; token = null;
+  try { await invoke("delete_config", { drive }); } catch (e) { /* drive already out */ }
+  $("files").textContent = ""; show("login");
+};
+$("again").onclick = pickDrive;
+
+// ---- receiving ----
+const rows = new Map(), saved = new Set();
+function row(f) {
+  let r = rows.get(f.fileId);
+  if (!r || !r.el.isConnected) {
+    const el = document.createElement("div"), b = document.createElement("b"), s = document.createElement("small"), bar = document.createElement("div"), i = document.createElement("i");
+    el.className = "file"; bar.className = "bar"; b.textContent = f.name; bar.append(i); el.append(b, s, bar); $("files").prepend(el);
+    r = { el, s, bar, i }; rows.set(f.fileId, r);
+  }
+  return r;
+}
+function mark(f, cls, msg) { const r = row(f); r.el.className = "file " + cls; r.s.textContent = msg; r.bar.classList.toggle("hidden", !!cls); }
+
+async function receive(f) {
+  mark(f, "", "Downloading…");
+  let r;
+  try { r = await fetch(`${API}/files/${f.fileId}/download`, { cache: "no-store" }); } catch (e) { throw new Error("No internet connection"); }
+  if (r.status === 404 || r.status === 410) throw Object.assign(new Error("This file is no longer on the server"), { gone: true });
+  if (!r.ok) throw new Error("Server error (" + r.status + ")");
+  const total = Number(r.headers.get("Content-Length")) || f.size;
+  const id = await invoke("start_file", { drive, dest: f.dest || "", name: f.name, size: total });
+  try {
+    const reader = r.body.getReader(); let got = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      await invoke("append_chunk", value, { headers: { transfer: String(id) } });
+      got += value.length; row(f).i.style.width = Math.min(100, got / (total || 1) * 100) + "%";
+    }
+    return await invoke("finish_file", { id });
+  } catch (e) { await invoke("cancel_file", { id }).catch(() => {}); throw e; }
+}
+async function listen() {
+  const mine = ++run;
+  show("listen"); $("who").textContent = config.account;
+  while (run === mine) {
+    try {
+      const { files } = await api("/drive/inbox", { auth: true });
+      $("dot").classList.remove("off"); $("state").textContent = files.length ? "Receiving…" : "Waiting for files…";
+      for (const f of files) {
+        if (run !== mine) return;
+        try {
+          // Saved already but the server wasn't told (internet dropped): don't save it twice.
+          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); }
+          await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } });
+        } catch (e) {
+          if (e.status === 401) throw e;
+          if (!saved.has(f.fileId)) mark(f, "bad", text(e));
+          if (e.gone) await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } }).catch(() => {});
+        }
+      }
+      if (run === mine) $("state").textContent = "Waiting for files…";
+    } catch (e) {
+      if (run !== mine) return;
+      if (e.status === 401) {
+        await invoke("delete_config", { drive }).catch(() => {});
+        show("login"); $("loginErr").textContent = "This drive was unpaired. Log in again."; return;
+      }
+      $("dot").classList.add("off"); $("state").textContent = text(e) + ". Trying again…";
+    }
+    await wait(5000);
+  }
+}
+pickDrive();
+</script>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "The Matrix Files window",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "allow-list-drives",
+    "allow-load-config",
+    "allow-save-config",
+    "allow-delete-config",
+    "allow-start-file",
+    "allow-append-chunk",
+    "allow-finish-file",
+    "allow-cancel-file"
+  ]
+}

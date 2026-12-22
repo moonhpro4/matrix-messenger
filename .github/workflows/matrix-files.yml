@@ -1,0 +1,74 @@
+name: Build Matrix Files (USB app)
+
+on:
+  push:
+    branches: [main, "feature/**"]
+    paths: ["desktop-files/**", ".github/workflows/matrix-files.yml"]
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: "--no-bundle"
+          - os: macos-latest
+            args: "--target universal-apple-darwin --bundles app"
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        working-directory: desktop-files
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: desktop-files/src-tauri
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Test
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+      - name: Build
+        run: npx -y @tauri-apps/cli@2 build ${{ matrix.args }}
+      # No installer: one file that runs straight from the USB drive.
+      - name: Collect
+        run: |
+          mkdir out
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp src-tauri/target/release/matrix-files.exe out/MatrixFiles.exe
+          else
+            ditto -c -k --keepParent "src-tauri/target/universal-apple-darwin/release/bundle/macos/Matrix Files.app" out/MatrixFiles-Mac.zip
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: matrix-files-${{ matrix.os }}
+          path: desktop-files/out/*
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - name: Push to the matrix-files branch (used by the download page)
+        run: |
+          cd out
+          printf '{"build":%s,"windows":%s,"mac":%s}\n' "${{ github.run_number }}" \
+            "$(stat -c %s MatrixFiles.exe)" "$(stat -c %s MatrixFiles-Mac.zip)" > info.json
+          git init -q -b matrix-files
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add . && git commit -qm "Matrix Files build ${{ github.run_number }}"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" matrix-files
