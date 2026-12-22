@@ -40,10 +40,13 @@ jobs:
       - name: Collect
         run: |
           mkdir out
+          ls -l src-tauri/target/release/*.exe 2>/dev/null || true
           if [ "$RUNNER_OS" = Windows ]; then
-            cp src-tauri/target/release/matrix-files.exe out/MatrixFiles.exe
+            cp src-tauri/target/release/matrix-files.exe "out/CLICK ME FOR UPLOADS.exe"
           else
-            ditto -c -k --keepParent "src-tauri/target/universal-apple-darwin/release/bundle/macos/Matrix Files.app" out/MatrixFiles-Mac.zip
+            cd src-tauri/target/universal-apple-darwin/release/bundle/macos
+            mv "Matrix Files.app" "CLICK ME FOR UPLOADS.app"
+            ditto -c -k --keepParent "CLICK ME FOR UPLOADS.app" "$GITHUB_WORKSPACE/desktop-files/out/CLICK ME FOR UPLOADS (Mac).zip"
           fi
       - uses: actions/upload-artifact@v4
         with:
@@ -66,7 +69,7 @@ jobs:
         run: |
           cd out
           printf '{"build":%s,"windows":%s,"mac":%s}\n' "${{ github.run_number }}" \
-            "$(stat -c %s MatrixFiles.exe)" "$(stat -c %s MatrixFiles-Mac.zip)" > info.json
+            "$(stat -c %s "CLICK ME FOR UPLOADS.exe")" "$(stat -c %s "CLICK ME FOR UPLOADS (Mac).zip")" > info.json
           git init -q -b matrix-files
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

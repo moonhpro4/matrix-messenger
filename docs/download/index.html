@@ -76,6 +76,15 @@
     </div>
   </div>
 
+  <h1 style="font-size:30px">Matrix Files for USB drives</h1>
+  <p class="lead">Send files from your phone to a USB drive anywhere. Put this on the drive and open it from there. Nothing gets installed.</p>
+  <div class="grid">
+    <div class="card"><h2>💾 Windows</h2><p>One file: CLICK ME FOR UPLOADS. Copy it onto the USB drive and double-click it.</p>
+      <a class="btn" id="mfwin-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/matrix-files/CLICK%20ME%20FOR%20UPLOADS.exe" download>Download for Windows</a><div class="meta" id="mfwin-meta"></div></div>
+    <div class="card"><h2>💾 Mac</h2><p>Unzip it, then drag CLICK ME FOR UPLOADS onto the USB drive.</p>
+      <a class="btn" id="mfmac-btn" href="https://raw.githubusercontent.com/moonhpro4/matrix-messenger/matrix-files/CLICK%20ME%20FOR%20UPLOADS%20(Mac).zip" download>Download for Mac</a><div class="meta" id="mfmac-meta"></div></div>
+  </div>
+
   <div class="help">
     <h3>If Windows or Mac warns you</h3>
     <ul>
@@ -112,6 +121,11 @@
       document.getElementById('mac-meta').textContent = 'Build ' + i.build + ' · ' + mb(i.mac);
     })
     .catch(() => { off('windows', 'Being built, check back in a few minutes'); off('mac', 'Being built, check back in a few minutes'); });
+
+  fetch(raw + 'matrix-files/info.json', { cache: 'no-store' })
+    .then(r => { if (!r.ok) throw 0; return r.json(); })
+    .then(i => { document.getElementById('mfwin-meta').textContent = mb(i.windows); document.getElementById('mfmac-meta').textContent = mb(i.mac); })
+    .catch(() => { off('mfwin', 'Being built, check back soon'); off('mfmac', 'Being built, check back soon'); });
 
   fetch(raw + 'android/info.json', { cache: 'no-store' })
     .then(r => { if (!r.ok) throw 0; return r.json(); })
