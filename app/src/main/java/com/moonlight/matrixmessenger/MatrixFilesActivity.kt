@@ -112,13 +112,13 @@ class MatrixFilesActivity : AppCompatActivity() {
             main.text = "Send files"
             main.setOnClickListener { pick.launch("*/*") }
         } else if (paired == false) {
-            state.text = "No drive yet. Put the Matrix Files app on a USB drive, open it and log in. Keep this screen open: it will ask if it's you.\n\nGet the app at ${DOWNLOAD_URL}"
+            state.text = "No drive yet. On your computer, run the Matrix Files setup, pick your USB drive and log in. Keep this screen open: it will ask if it's you.\n\nGet the setup at ${DOWNLOAD_URL}"
         }
         list.removeAllViews()
         for (s in MatrixFiles.sends.filter { it.account == me }) {
             list.addView(text(s.name, 16f, true))
             list.addView(text(when (s.stage) {
-                MatrixFiles.Stage.UPLOADING -> "Uploading… ${s.percent}%"
+                MatrixFiles.Stage.UPLOADING -> "Uploading… ${s.percent}%" + (if (s.speed > 0) " · ${MessageContent.formatSize(s.speed)}/s" else "") + (if (s.wifi) " · straight to the drive" else "")
                 MatrixFiles.Stage.WAITING -> "Uploaded. Waiting for the drive to save it…"
                 MatrixFiles.Stage.DONE -> "✅ Uploaded to drive" + if (s.dest.isEmpty()) "" else " (${s.dest})"
                 MatrixFiles.Stage.FAILED -> "❌ ${s.error}"

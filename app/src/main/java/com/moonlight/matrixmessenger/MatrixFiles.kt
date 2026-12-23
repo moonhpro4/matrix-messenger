@@ -46,8 +46,8 @@ object MatrixFiles {
             val text = (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() ?: ""
             val json = try { JSONObject(text) } catch (e: Exception) { JSONObject() }
             if (code !in 200..299) throw Refused(code, json.optString("error", "Server error ($code)"))
-            return json
-        } finally { conn.disconnect() }
+            return json // the connection is kept for the next request
+        } catch (e: java.io.IOException) { conn.disconnect(); throw e }
     }
 
     fun turnOn(context: Context, me: String, password: String) {
@@ -114,6 +114,8 @@ object MatrixFiles {
     class Send(val account: String, val name: String, val dest: String) {
         @Volatile var stage = Stage.UPLOADING
         @Volatile var percent = 0
+        @Volatile var speed = 0L      // bytes a second
+        @Volatile var wifi = false    // straight to the drive over the same network
         @Volatile var fileId: String? = null
         @Volatile var error: String? = null
     }
@@ -131,83 +133,101 @@ object MatrixFiles {
         sends.add(0, s)
         changed()
         scope.launch {
-            val tmp = File.createTempFile("drive", ".tmp", app.cacheDir)
+            // A few at a time: more would only slow each other down.
+            turns.acquire()
+            val awake = stayAwake(app)
             try {
-                val size = sizeOf(app, uri)
-                val st = status(app, me)
-                if (st.room != null && size > st.room) {
-                    val fat = st.maxFile != null && size > st.maxFile
-                    throw IllegalStateException(if (fat) "This drive is FAT32, which can't hold files over 4 GB"
-                        else "This is ${MessageContent.formatSize(size)}, but the drive has room for ${MessageContent.formatSize(st.room)}")
-                }
-                val ids = JSONArray()
-                var done = 0L
-                (app.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Couldn't read that file")).use { input ->
-                    while (true) {
-                        val n = copyPiece(input, tmp)
-                        if (n == 0L) break
-                        val before = done
-                        ids.put(sendPiece(tmp, name, mime) { sent ->
-                            val p = ((before + sent) * 100 / size).toInt().coerceIn(0, 100)
-                            if (p != s.percent) { s.percent = p; changed() }
-                        })
-                        done += n
+                openSource(app, uri).use { file ->
+                    val size = file.size
+                    val st = status(app, me)
+                    if (st.room != null && size > st.room) {
+                        val fat = st.maxFile != null && size > st.maxFile
+                        throw IllegalStateException(if (fat) "This drive is FAT32, which can't hold files over 4 GB"
+                            else "This is ${MessageContent.formatSize(size)}, but the drive has room for ${MessageContent.formatSize(st.room)}")
                     }
+                    var markAt = System.currentTimeMillis()
+                    var markSent = 0L
+                    val sender = DriveSend(file, name, mime, dest, { path, body -> ask(app, me, path, body) }, { piece -> relay(app, piece) }, { sent, wifi ->
+                        synchronized(s) {
+                            val now = System.currentTimeMillis()
+                            if (now - markAt >= 1000) { s.speed = (sent - markSent) * 1000 / (now - markAt); markAt = now; markSent = sent }
+                            s.percent = (sent * 100 / size).toInt().coerceIn(s.percent, 100)
+                            s.wifi = wifi
+                        }
+                        changed()
+                    })
+                    val saved = sender.run()
+                    s.fileId = sender.fileId
+                    s.stage = if (saved) Stage.DONE else Stage.WAITING
                 }
-                if (done != size) throw IllegalStateException("The file changed while it was being sent")
-                post("/inbox/send", mine(app, me).put("fileId", ids.getString(0)).put("pieces", ids).put("name", name).put("size", size).put("mime", mime).put("dest", dest))
-                s.fileId = ids.getString(0)
-                s.stage = Stage.WAITING
             } catch (e: Exception) {
                 s.error = e.message ?: "Couldn't send it"
                 s.stage = Stage.FAILED
             } finally {
-                tmp.delete()
+                awake()
+                turns.release()
                 changed()
             }
         }
     }
 
-    private const val PIECE = 32L * 1024 * 1024
+    private val turns = kotlinx.coroutines.sync.Semaphore(3)
 
-    private fun sizeOf(app: Context, uri: Uri): Long {
-        val told = FileService.describe(app, uri).second
-        if (told > 0) return told
-        // Some apps don't say: count it.
-        val buf = ByteArray(256 * 1024)
-        var n = 0L
-        app.contentResolver.openInputStream(uri)?.use { while (true) { val r = it.read(buf); if (r < 0) break; n += r } }
-        return n.also { if (it == 0L) throw IllegalStateException("The file is empty") }
+    // Keeps wifi at full speed with the screen off. Returns what lets go again.
+    private fun stayAwake(app: Context): () -> Unit = try {
+        val cpu = (app.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager).newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "matrix:files")
+        @Suppress("DEPRECATION")
+        val wifi = (app.getSystemService(Context.WIFI_SERVICE) as android.net.wifi.WifiManager).createWifiLock(android.net.wifi.WifiManager.WIFI_MODE_FULL_HIGH_PERF, "matrix:files")
+        cpu.acquire(6 * 3600 * 1000L)
+        wifi.acquire();
+        { if (cpu.isHeld) cpu.release(); if (wifi.isHeld) wifi.release() }
+    } catch (e: Exception) { {} }
+
+    // For DriveSend: what's worth another try is an IOException.
+    private fun ask(app: Context, me: String, path: String, body: JSONObject): JSONObject {
+        val all = mine(app, me)
+        for (k in body.keys()) all.put(k, body.get(k))
+        try { return post(path, all) } catch (e: Refused) {
+            if (path == "/send/start") throw e
+            if (e.code == 410) throw DriveSend.Gone()
+            if (e.code == 409 || e.code == 429 || e.code >= 500) throw java.io.IOException(e.message)
+            throw e
+        }
     }
 
-    private fun copyPiece(input: java.io.InputStream, to: File): Long {
-        val buf = ByteArray(256 * 1024)
-        var n = 0L
-        to.outputStream().use { out ->
-            while (n < PIECE) {
-                val r = input.read(buf, 0, minOf(buf.size.toLong(), PIECE - n).toInt())
-                if (r < 0) break
-                out.write(buf, 0, r)
-                n += r
-            }
-        }
-        return n
+    private fun relay(app: Context, piece: ByteArray): String {
+        val tmp = File.createTempFile("drive", ".tmp", app.cacheDir)
+        try {
+            tmp.writeBytes(piece)
+            return FileService.upload(tmp, "piece", "application/octet-stream", onProgress = { _, _ -> })
+        } finally { tmp.delete() }
     }
 
-    // Uploads one piece, trying again if the connection drops, then waits until it's in cloud
-    // storage so a huge file never piles up on the server's own small disk.
-    private suspend fun sendPiece(piece: File, name: String, mime: String, onSent: (Long) -> Unit): String {
-        var tries = 0
-        while (true) {
-            try {
-                val id = FileService.upload(piece, name, mime, onProgress = { sent, _ -> onSent(sent) })
-                for (i in 1..60) { if (FileService.ackStored(id)) break; kotlinx.coroutines.delay(1000) }
-                return id
-            } catch (e: Exception) {
-                if (++tries >= 6) throw e
-                kotlinx.coroutines.delay(tries * 3000L)
-            }
+    // The picked file, readable at any place by several threads at once.
+    private class Picked(private val fd: android.os.ParcelFileDescriptor, private val tmp: File?) : DriveSend.Source, java.io.Closeable {
+        private val stream = java.io.FileInputStream(fd.fileDescriptor)
+        private val channel = stream.channel
+        override val size = channel.size()
+        override fun read(at: Long, into: ByteArray, count: Int) {
+            val b = java.nio.ByteBuffer.wrap(into, 0, count)
+            while (b.hasRemaining()) if (channel.read(b, at + b.position()) < 0) throw IllegalStateException("The file changed while it was being sent")
         }
+        override fun close() { stream.close(); fd.close(); tmp?.delete() }
+    }
+    private fun openSource(app: Context, uri: Uri): Picked {
+        val direct = try { app.contentResolver.openFileDescriptor(uri, "r") } catch (e: Exception) { null }
+        if (direct != null) {
+            // Only real files: some apps hand out a pipe, which can't be read from the middle.
+            val real = try { android.system.OsConstants.S_ISREG(android.system.Os.fstat(direct.fileDescriptor).st_mode) } catch (e: Exception) { false }
+            if (real) return Picked(direct, null).also { if (it.size == 0L) { it.close(); throw IllegalStateException("The file is empty") } }
+            direct.close()
+        }
+        val tmp = File.createTempFile("drive", ".tmp", app.cacheDir)
+        try {
+            (app.contentResolver.openInputStream(uri) ?: throw IllegalStateException("Couldn't read that file")).use { i -> tmp.outputStream().use { i.copyTo(it, 256 * 1024) } }
+            if (tmp.length() == 0L) throw IllegalStateException("The file is empty")
+            return Picked(android.os.ParcelFileDescriptor.open(tmp, android.os.ParcelFileDescriptor.MODE_READ_ONLY), tmp)
+        } catch (e: Exception) { tmp.delete(); throw e }
     }
 
     // The drive takes a file off its queue only after saving it.

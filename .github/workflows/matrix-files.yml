@@ -36,18 +36,22 @@ jobs:
         run: cargo test --manifest-path src-tauri/Cargo.toml
       - name: Build
         run: npx -y @tauri-apps/cli@2 build ${{ matrix.args }}
-      # No installer: one file that runs straight from the USB drive.
+      # Windows: setup.exe puts login.exe and upload.exe on the chosen drive. Mac: one app to drag there.
       - name: Collect
         run: |
           mkdir out
-          ls -l src-tauri/target/release/*.exe 2>/dev/null || true
           if [ "$RUNNER_OS" = Windows ]; then
-            cp src-tauri/target/release/matrix-files.exe "out/CLICK ME FOR UPLOADS.exe"
+            export PATH="$PATH:/c/Program Files (x86)/NSIS"
+            command -v makensis >/dev/null || choco install nsis -y --no-progress
+            makensis -V2 setup.nsi
           else
             cd src-tauri/target/universal-apple-darwin/release/bundle/macos
-            mv "Matrix Files.app" "CLICK ME FOR UPLOADS.app"
-            ditto -c -k --keepParent "CLICK ME FOR UPLOADS.app" "$GITHUB_WORKSPACE/desktop-files/out/CLICK ME FOR UPLOADS (Mac).zip"
+            ditto -c -k --keepParent "Matrix Files.app" "$GITHUB_WORKSPACE/desktop-files/out/Matrix Files (Mac).zip"
           fi
+      - name: Try the setup for real
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./check-setup.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: matrix-files-${{ matrix.os }}
@@ -69,10 +73,10 @@ jobs:
       - name: Push to the matrix-files branch (used by the download page)
         run: |
           cd out
-          [ -f "CLICK ME FOR UPLOADS.exe" ] || exit 1
+          [ -f setup.exe ] || exit 1
           size() { stat -c %s "$1" 2>/dev/null || echo null; }
           printf '{"build":%s,"windows":%s,"mac":%s}\n' "${{ github.run_number }}" \
-            "$(size "CLICK ME FOR UPLOADS.exe")" "$(size "CLICK ME FOR UPLOADS (Mac).zip")" > info.json
+            "$(size setup.exe)" "$(size "Matrix Files (Mac).zip")" > info.json
           git init -q -b matrix-files
           git config user.name "github-actions"
           git config user.email "github-actions@users.noreply.github.com"

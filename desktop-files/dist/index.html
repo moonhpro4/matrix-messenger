@@ -34,6 +34,9 @@
   <h1>Choose your USB drive</h1><p>Files sent to you will be saved on it. Nothing is saved on this computer.</p>
   <div id="driveList"></div><button class="link" id="again">Look again</button>
 </section>
+<section id="nodrive" class="hidden">
+  <h1>Not on a USB drive</h1><p>Matrix Files only works from a USB drive. Run the setup and pick your drive.</p>
+</section>
 <section id="login" class="hidden">
   <h1>Log in</h1><p>Use your Matrix Messenger account. First turn on Matrix Files in the app on your phone.</p>
   <form id="loginForm">
@@ -56,6 +59,7 @@
 </section>
 <section id="listen" class="hidden">
   <h1>Matrix Files</h1><p id="who"></p>
+  <p style="font-size:13px">Keep this window open. Files you send from your phone are saved on this drive.</p>
   <div class="status"><span class="dot" id="dot"></span><span id="state">Waiting for files…</span></div>
   <div id="files"></div><button class="link" id="logout">Log out of this drive</button>
 </section>
@@ -100,8 +104,16 @@ async function unlock(l, pin) {
 }
 
 // ---- drives ----
+let mode = "auto"; // "login" (login.exe), "upload" (upload.exe) or both in one ("auto", the Mac app)
+async function start() {
+  const i = await invoke("info");
+  mode = i.mode;
+  if (mode !== "auto" && !i.drive) { show("nodrive"); return; }
+  if (i.drive) return useDrive(i.drive);
+  pickDrive();
+}
 async function pickDrive() {
-  run++; show("drives");
+  show("drives");
   const list = await invoke("list_drives"), box = $("driveList");
   box.textContent = "";
   if (!list.length) { box.textContent = "No USB drive found. Plug one in, then look again."; return; }
@@ -115,9 +127,20 @@ async function pickDrive() {
 async function useDrive(path) {
   drive = path; config = null;
   try { config = JSON.parse(await invoke("load_config", { drive })); } catch (e) { /* unreadable: log in again */ }
-  if (config && config.lock) return show("unlock");
-  if (config && config.token) { token = config.token; return listen(); }
-  show("login");
+  if (config && (config.lock || config.token)) {
+    if (mode === "login") return handOver();
+    if (config.lock) return show("unlock");
+    token = config.token; return listen();
+  }
+  toLogin("");
+}
+// The drive has a login: upload.exe takes it from here.
+async function handOver() {
+  try { await invoke("open_upload"); } catch (e) { show("login"); $("loginErr").textContent = text(e); }
+}
+async function toLogin(why) {
+  if (mode === "upload") { try { await invoke("open_login"); return; } catch (e) { why = text(e); } }
+  show("login"); $("loginErr").textContent = why;
 }
 
 // ---- logging in, approved on the phone ----
@@ -141,7 +164,7 @@ $("loginForm").onsubmit = async (e) => {
       config = { account, ...(pin ? { lock: await lock(token, pin) } : { token }) };
       await invoke("save_config", { drive, json: JSON.stringify(config) });
       $("pin").value = "";
-      return listen();
+      return mode === "login" ? handOver() : listen();
     }
   } catch (x) { if (run === mine) { show("login"); $("loginErr").textContent = text(x); } }
   finally { $("loginBtn").disabled = false; }
@@ -154,86 +177,49 @@ $("unlockForm").onsubmit = async (e) => {
 };
 $("forget").onclick = $("logout").onclick = async () => {
   run++; token = null;
+  await invoke("stop_receiving").catch(() => {});
   try { await invoke("delete_config", { drive }); } catch (e) { /* drive already out */ }
-  $("files").textContent = ""; show("login");
+  $("files").textContent = ""; toLogin("");
 };
 $("again").onclick = pickDrive;
 
-// ---- receiving ----
-const rows = new Map(), saved = new Set();
+// ---- receiving (the work is done in receive.rs) ----
+const rows = new Map();
 function row(f) {
-  let r = rows.get(f.fileId);
+  let r = rows.get(f.id);
   if (!r || !r.el.isConnected) {
     const el = document.createElement("div"), b = document.createElement("b"), s = document.createElement("small"), bar = document.createElement("div"), i = document.createElement("i");
     el.className = "file"; bar.className = "bar"; b.textContent = f.name; bar.append(i); el.append(b, s, bar); $("files").prepend(el);
-    r = { el, s, bar, i }; rows.set(f.fileId, r);
+    r = { el, s, bar, i, marks: [] }; rows.set(f.id, r);
   }
   return r;
 }
-function mark(f, cls, msg) { const r = row(f); r.el.className = "file " + cls; r.s.textContent = msg; r.bar.classList.toggle("hidden", !!cls); }
-
-async function receive(f) {
-  mark(f, "", "Downloading…");
-  const id = await invoke("start_file", { drive, dest: f.dest || "", name: f.name, size: f.size });
-  try {
-    let got = 0;
-    for (const piece of f.pieces || [f.fileId]) {
-      const bytes = await getPiece(piece);
-      for (let i = 0; i < bytes.length; i += 4194304) {
-        const part = bytes.subarray(i, i + 4194304);
-        await invoke("append_chunk", part, { headers: { transfer: String(id) } });
-        got += part.length; row(f).i.style.width = Math.min(100, got / (f.size || 1) * 100) + "%";
-      }
-    }
-    return await invoke("finish_file", { id });
-  } catch (e) { await invoke("cancel_file", { id }).catch(() => {}); throw e; }
+function onFile(f) {
+  const r = row(f), now = performance.now();
+  r.el.className = "file " + f.status; r.bar.classList.toggle("hidden", !!f.status);
+  r.i.style.width = Math.min(100, f.got / (f.size || 1) * 100) + "%";
+  if (f.text) { r.s.textContent = f.text; return; }
+  // Speed over the last few seconds.
+  r.marks = r.marks.filter((m) => now - m.at < 4000); r.marks.push({ at: now, got: f.got });
+  const a = r.marks[0], speed = now - a.at > 300 ? (f.got - a.got) / ((now - a.at) / 1000) : 0;
+  r.s.textContent = `${size(f.got)} of ${size(f.size)}` + (speed ? ` · ${size(speed)}/s` : "") + (f.wifi ? " · straight from your phone" : "");
 }
-// One piece (32 MB at most), tried a few times so a wifi blip doesn't restart a huge file.
-async function getPiece(id) {
-  for (let tries = 1; ; tries++) {
-    try {
-      const r = await fetch(`${API}/files/${id}/download`, { cache: "no-store" });
-      if (r.status === 404 || r.status === 410) throw Object.assign(new Error("This file is no longer on the server"), { gone: true });
-      if (!r.ok) throw new Error("Server error (" + r.status + ")");
-      return new Uint8Array(await r.arrayBuffer());
-    } catch (e) { if (e.gone || tries >= 6) throw e.gone ? e : new Error("The connection dropped"); await wait(tries * 1500); }
+window.__TAURI__.event.listen("receive", async ({ payload: e }) => {
+  if (e.kind === "file") onFile(e);
+  else if (e.kind === "state") { $("dot").classList.toggle("off", !e.ok); $("state").textContent = e.ok ? e.text : e.text + ". Trying again…"; }
+  else if (e.kind === "unpaired") {
+    token = null;
+    await invoke("stop_receiving").catch(() => {});
+    await invoke("delete_config", { drive }).catch(() => {});
+    toLogin("This drive was unpaired. Log in again.");
   }
-}
+});
 async function listen() {
-  const mine = ++run;
-  show("listen"); $("who").textContent = config.account;
-  while (run === mine) {
-    try {
-      const d = (await invoke("list_drives")).find((x) => x.path === drive);
-      if (!d) throw new Error("The USB drive isn't plugged in");
-      // Tells your phone how much fits: the limit is whatever this drive has room for.
-      const { files } = await api(`/drive/inbox?free=${d.usable}&maxFile=${d.max_file}`, { auth: true });
-      $("dot").classList.remove("off"); $("state").textContent = files.length ? "Receiving…" : "Waiting for files…";
-      for (const f of files) {
-        if (run !== mine) return;
-        try {
-          // Saved already but the server wasn't told (internet dropped): don't save it twice.
-          if (!saved.has(f.fileId)) { const path = await receive(f); saved.add(f.fileId); mark(f, "ok", "Saved to " + path); }
-          await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } });
-        } catch (e) {
-          if (e.status === 401) throw e;
-          if (!saved.has(f.fileId)) mark(f, "bad", text(e));
-          if (e.gone) await api("/drive/inbox/ack", { auth: true, body: { fileId: f.fileId } }).catch(() => {});
-        }
-      }
-      if (run === mine) $("state").textContent = "Waiting for files…";
-    } catch (e) {
-      if (run !== mine) return;
-      if (e.status === 401) {
-        await invoke("delete_config", { drive }).catch(() => {});
-        show("login"); $("loginErr").textContent = "This drive was unpaired. Log in again."; return;
-      }
-      $("dot").classList.add("off"); $("state").textContent = text(e) + ". Trying again…";
-    }
-    await wait(5000);
-  }
+  run++; show("listen"); $("who").textContent = config.account;
+  try { await invoke("start_receiving", { drive, token }); }
+  catch (e) { $("dot").classList.add("off"); $("state").textContent = text(e); }
 }
-pickDrive();
+start();
 </script>
 </body>
 </html>

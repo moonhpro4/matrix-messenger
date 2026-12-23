@@ -7,13 +7,14 @@
   ],
   "permissions": [
     "core:default",
+    "allow-info",
     "allow-list-drives",
     "allow-load-config",
     "allow-save-config",
     "allow-delete-config",
-    "allow-start-file",
-    "allow-append-chunk",
-    "allow-finish-file",
-    "allow-cancel-file"
+    "allow-open-upload",
+    "allow-open-login",
+    "allow-start-receiving",
+    "allow-stop-receiving"
   ]
 }

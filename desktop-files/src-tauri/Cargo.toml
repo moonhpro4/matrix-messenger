@@ -1,6 +1,6 @@
 [package]
 name = "matrix-files"
-version = "1.0.0"
+version = "2.0.0"
 description = "Matrix Files: receive files onto a USB drive from anywhere"
 authors = ["moonhpro4"]
 edition = "2021"
@@ -13,6 +13,13 @@ tauri = { version = "2", features = [] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sysinfo = "0.33"
+ureq = { version = "2", default-features = false, features = ["json", "native-tls", "proxy-from-env"] }
+native-tls = "0.2"
+aes-gcm = "0.10"
+base64 = "0.22"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 [profile.release]
 strip = true
@@ -20,3 +27,15 @@ lto = true
 codegen-units = 1
 opt-level = "s"
 panic = "abort"
+
+# Unlocking pieces is worth full speed.
+[profile.release.package.aes]
+opt-level = 3
+[profile.release.package.ghash]
+opt-level = 3
+[profile.release.package.polyval]
+opt-level = 3
+[profile.release.package.aes-gcm]
+opt-level = 3
+[profile.release.package.ctr]
+opt-level = 3
