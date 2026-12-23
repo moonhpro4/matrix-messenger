@@ -75,7 +75,8 @@ fn usable_drives() -> Vec<Drive> {
 #[cfg(windows)]
 fn on_usb(mount: &Path) -> bool {
     use std::os::windows::io::AsRawHandle;
-    use windows_sys::Win32::System::Ioctl::{BusTypeUsb, PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY};
+    use windows_sys::Win32::System::Ioctl::{PropertyStandardQuery, StorageDeviceProperty, IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_DEVICE_DESCRIPTOR, STORAGE_PROPERTY_QUERY};
+    use windows_sys::Win32::Storage::FileSystem::BusTypeUsb;
     use windows_sys::Win32::System::IO::DeviceIoControl;
     let m = mount.to_string_lossy();
     let Some(letter) = m.chars().next().filter(|c| c.is_ascii_alphabetic()) else { return false };

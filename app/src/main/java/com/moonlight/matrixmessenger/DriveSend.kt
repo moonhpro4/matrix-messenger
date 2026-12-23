@@ -134,7 +134,7 @@ class DriveSend(
                 val links = if (tries % 3 == 2) null else post("/send/links", JSONObject().put("fileId", fileId).put("indexes", JSONArray().put(i))).optJSONArray("links")
                 val piece = if (links != null) {
                     val l = links.getJSONObject(0)
-                    put(l.getString("url"), i, buf)
+                    put(l, i, buf)
                     l.getString("fileId")
                 } else relay(ByteArray(len(i)).also { source.read(i.toLong() * pieceSize, it, it.size) })
                 post("/send/ready", JSONObject().put("fileId", fileId).put("index", i).put("piece", piece))
@@ -147,13 +147,14 @@ class DriveSend(
         }
     }
 
-    private fun put(url: String, i: Int, buf: ByteArray) {
-        val conn = URL(url).openConnection() as HttpURLConnection
+    private fun put(link: JSONObject, i: Int, buf: ByteArray) {
+        val conn = URL(link.getString("url")).openConnection() as HttpURLConnection
         conn.requestMethod = "PUT"
         conn.doOutput = true
         conn.connectTimeout = 20_000
         conn.readTimeout = 60_000
         conn.setRequestProperty("Content-Type", "application/octet-stream")
+        link.optJSONObject("headers")?.let { h -> for (k in h.keys()) conn.setRequestProperty(k, h.getString(k)) }
         conn.setFixedLengthStreamingMode(len(i))
         var at = i.toLong() * pieceSize
         var left = len(i)

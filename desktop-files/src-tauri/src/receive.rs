@@ -28,6 +28,11 @@ pub struct Entry {
     lan: Vec<String>,
 }
 
+/// How to fetch one piece straight from cloud storage.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+struct Pass { url: Option<String>, headers: HashMap<String, String> }
+
 #[derive(Deserialize)]
 struct Inbox { version: String, files: Vec<Entry> }
 
@@ -289,12 +294,17 @@ impl Receiver {
 
     fn from_cloud(&self, id: &str, len: Option<usize>, direct: bool) -> Result<Vec<u8>, Fail> {
         // Straight from cloud storage; every second try goes through the server instead.
-        let url = format!("{}/files/{id}/download{}", self.api, if direct { "?direct=1" } else { "" });
-        let r = match self.agent.get(&url).call() {
-            Ok(r) => r,
-            Err(ureq::Error::Status(404 | 410, r)) if !direct || r.get_url().starts_with(&self.api) => return Err(Fail::Gone),
-            Err(_) => return Err(Fail::Try("The connection dropped".into())),
-        };
+        let lost = || Fail::Try("The connection dropped".into());
+        let file = format!("{}/files/{id}", self.api);
+        let ask = |url: &str| self.agent.get(url).call().map_err(|e| match e { ureq::Error::Status(404 | 410, _) => Fail::Gone, _ => lost() });
+        if direct {
+            let p: Pass = ask(&format!("{file}/direct"))?.into_json().map_err(|_| lost())?;
+            if let Some(url) = p.url {
+                let r = p.headers.iter().fold(self.agent.get(&url), |r, (k, v)| r.set(k, v)).call().map_err(|_| lost())?;
+                return read(r, len);
+            }
+        }
+        let r = ask(&format!("{file}/download"))?;
         read(r, len)
     }
 
