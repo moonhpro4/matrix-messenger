@@ -12,8 +12,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering::SeqCst};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-const WORKERS: usize = 8;
-const AHEAD: usize = 10; // pieces held in memory while an earlier one is still on its way
+const WORKERS: usize = 16;
+const AHEAD: usize = 18; // pieces held in memory while an earlier one is still on its way
 
 #[derive(Deserialize, Clone, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -111,7 +111,7 @@ fn agent(connect: u64, read: u64, proxy: bool) -> ureq::Agent {
         .timeout_read(Duration::from_secs(read))
         .try_proxy_from_env(proxy)
         .max_idle_connections(32)
-        .max_idle_connections_per_host(16);
+        .max_idle_connections_per_host(20);
     if let Ok(tls) = native_tls::TlsConnector::new() { b = b.tls_connector(Arc::new(tls)); }
     b.build()
 }

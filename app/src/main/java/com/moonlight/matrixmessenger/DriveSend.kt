@@ -68,7 +68,7 @@ class DriveSend(
             synchronized(busy) { given[i] = true }
             done(i, true)
         })
-        val workers = (1..minOf(CLOUD_AT_ONCE, count)).map { Thread { work() }.apply { isDaemon = true; start() } }
+        val workers = (0 until minOf(MOST_AT_ONCE, count)).map { n -> Thread { work(n) }.apply { isDaemon = true; start() } }
         try {
             var lastAnswer = System.currentTimeMillis()
             while (true) {
@@ -110,13 +110,19 @@ class DriveSend(
         -1
     }
 
-    private fun work() {
+    // More at a time while pieces go up quickly, fewer when the connection can't keep up.
+    @Volatile private var atOnce = 8
+    @Synchronized private fun pace(ms: Long) { atOnce = (if (ms < 8000) atOnce + 2 else if (ms > 20_000) atOnce - 2 else atOnce).coerceIn(3, MOST_AT_ONCE) }
+
+    private fun work(n: Int) {
         val buf = ByteArray(64 * 1024)
         while (!gone && failure == null) {
-            val i = next()
+            val i = if (n < atOnce) next() else -1
             if (i < 0) { try { Thread.sleep(100) } catch (e: InterruptedException) { return }; continue }
             try {
+                val began = System.currentTimeMillis()
                 upload(i, buf)
+                pace(System.currentTimeMillis() - began)
                 synchronized(busy) { uploaded[i] = true; busy[i] = false; wanted.remove(i) }
                 done(i, false)
             } catch (e: Exception) {
@@ -173,7 +179,7 @@ class DriveSend(
 
     companion object {
         const val PIECE = 8 * 1024 * 1024
-        private const val CLOUD_AT_ONCE = 6
+        private const val MOST_AT_ONCE = 16
     }
 }
 

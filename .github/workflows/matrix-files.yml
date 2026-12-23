@@ -53,6 +53,11 @@ jobs:
         shell: pwsh
         run: ./check-setup.ps1
       - uses: actions/upload-artifact@v4
+        if: always() && runner.os == 'Windows'
+        with:
+          name: setup-pictures
+          path: desktop-files/shots
+      - uses: actions/upload-artifact@v4
         with:
           name: matrix-files-${{ matrix.os }}
           path: desktop-files/out/*
@@ -69,6 +74,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           path: out
+          pattern: matrix-files-*
           merge-multiple: true
       - name: Push to the matrix-files branch (used by the download page)
         run: |

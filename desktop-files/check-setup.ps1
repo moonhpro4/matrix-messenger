@@ -36,4 +36,25 @@ Get-Process login, upload -ErrorAction SilentlyContinue | Stop-Process -Force; S
 
 $p = Start-Process $setup "/S /DRIVE=D:\" -Wait -PassThru
 Check "running setup again keeps the login" ($p.ExitCode -eq 0 -and (Test-Path D:\.matrix-files\config.json) -and -not (Test-Path "$dir\login.exe"))
+
+# Now by hand: click through the windows like a person would.
+Remove-Item -Recurse -Force $dir, D:\.matrix-files
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+New-Item -ItemType Directory -Force shots | Out-Null
+function Shot($n) {
+  $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+  [System.Drawing.Graphics]::FromImage($i).CopyFromScreen(0, 0, 0, 0, $i.Size)
+  $i.Save((Join-Path (Resolve-Path shots) "$n.png"))
+}
+$shell = New-Object -ComObject WScript.Shell
+$p = Start-Process $setup -PassThru; Start-Sleep 4
+foreach ($page in "1-welcome", "2-drive", "3-done") {
+  Start-Sleep 3; [void]$shell.AppActivate($p.Id); Start-Sleep 1; Shot $page
+  if ($page -ne "3-done") { [System.Windows.Forms.SendKeys]::SendWait("%n"); if ($page -eq "2-drive") { Start-Sleep 1; [System.Windows.Forms.SendKeys]::SendWait("%i") } }
+}
+Check "clicking through installs it too" ((Test-Path "$dir\login.exe") -and (Test-Path "$dir\upload.exe"))
+[void]$shell.AppActivate($p.Id); [System.Windows.Forms.SendKeys]::SendWait("{ENTER}"); Start-Sleep 7; Shot "4-login"
+Check "Finish opens login.exe" ([bool](Get-Process login -ErrorAction SilentlyContinue))
+Get-Process login, upload, setup -ErrorAction SilentlyContinue | Stop-Process -Force
 exit [int]$bad
