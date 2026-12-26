@@ -14,7 +14,7 @@ import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-// Everything you send waits here until it's actually gone through. If you're offline, it stays and
+// WhatsApp-style outbox. Everything you send waits here until it has actually gone through. If you're offline, it stays and
 // goes out by itself the moment you're back online — texts, voice notes, pictures and files alike.
 // The queue is saved to disk, so it survives closing the app.
 object Outbox {
