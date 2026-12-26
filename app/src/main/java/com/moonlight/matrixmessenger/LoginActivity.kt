@@ -38,6 +38,7 @@ class LoginActivity : AppCompatActivity() {
         }
 
         setContentView(R.layout.activity_login)
+        PasswordEye.attach(findViewById(R.id.passwordInput))
         flipper = findViewById(R.id.flipper)
 
         SessionManager.lastIdentity(this)?.let { who ->

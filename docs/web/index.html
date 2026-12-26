@@ -36,6 +36,10 @@
   .field span { display: block; font-size: 13px; color: var(--dim); margin-bottom: 5px; }
   .field input { width: 100%; padding: 10px 2px; border: 0; border-bottom: 1px solid #9E9E9E; border-radius: 0; background: transparent; outline: none; }
   .field input:focus { border-bottom: 2px solid var(--header); }
+  .pwwrap { position: relative; display: block; }
+  .pwwrap input { padding-right: 34px; }
+  .pweye { position: absolute; right: 0; bottom: 4px; width: 32px; height: 32px; border: 0; background: none; cursor: pointer; padding: 0; color: var(--dim); display: flex; align-items: center; justify-content: center; }
+  .pweye svg { width: 22px; height: 22px; }
   .btn { width: 100%; padding: 11px; border: 0; border-radius: 4px; background: var(--header); color: #fff; font-weight: 500; text-transform: uppercase; letter-spacing: .5px; box-shadow: 0 2px 2px rgba(0,0,0,.2); }
   .btn:disabled { opacity: .6; cursor: default; }
   .btn.ghost { background: none; color: var(--send); margin-top: 6px; box-shadow: none; }
@@ -391,7 +395,7 @@
       <label class="field"><span>Subdomain</span><input id="lgSub" placeholder="e.g. matrix.fun" autocapitalize="off" autocomplete="off" required></label>
       <div class="chips" id="lgChips"></div>
       <label class="field"><span>Username</span><input id="lgUser" autocapitalize="off" autocomplete="username" required></label>
-      <label class="field"><span>Password</span><input id="lgPass" type="password" autocomplete="current-password" required></label>
+      <label class="field"><span>Password</span><span class="pwwrap"><input id="lgPass" type="password" autocomplete="current-password" required></span></label>
       <div class="err" id="lgErr"></div>
       <button class="btn" id="lgBtn">Log in</button>
     </form>
@@ -406,7 +410,7 @@
       <label class="field"><span>Subdomain</span><input id="suSub" placeholder="e.g. matrix.fun" autocapitalize="off" required></label>
       <div class="chips" id="suChips"></div>
       <label class="field"><span>Username</span><input id="suUser" autocapitalize="off" required></label>
-      <label class="field"><span>Password (6+ characters)</span><input id="suPass" type="password" autocomplete="new-password" required></label>
+      <label class="field"><span>Password (6+ characters)</span><span class="pwwrap"><input id="suPass" type="password" autocomplete="new-password" required></span></label>
       <label class="field"><span>Email (optional, for magic-link login in the app)</span><input id="suEmail" type="email"></label>
       <div class="err" id="suErr"></div>
       <button class="btn" id="suBtn">Create account</button>
@@ -639,6 +643,26 @@ async function getUser(identity) {
   if (!j) return null;
   try { return parseObj(j); } catch (e) { return null; }
 }
+// Eye toggle: show the password you typed in a box. It only reveals that box, nothing stored.
+function addEye(input) {
+  if (!input || input.dataset.eye) return;
+  input.dataset.eye = "1";
+  const eye = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17a5 5 0 110-10 5 5 0 010 10zm0-8a3 3 0 100 6 3 3 0 000-6z"/></svg>';
+  const off = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92A11.8 11.8 0 0022.92 12C21.19 7.61 16.92 4.5 12 4.5c-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46A11.8 11.8 0 001 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zm5.53 5.53 1.55 1.55c-.05.21-.08.43-.08.65a3 3 0 003 3c.22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53a5 5 0 01-5-5c0-.79.2-1.53.53-2.2z"/></svg>';
+  const b = document.createElement("button");
+  b.type = "button"; b.className = "pweye"; b.innerHTML = eye; b.title = "Show password"; b.setAttribute("aria-label", "Show password");
+  b.onclick = () => {
+    const show = input.type === "password";
+    input.type = show ? "text" : "password";
+    b.innerHTML = show ? off : eye;
+    b.title = show ? "Hide password" : "Show password";
+    b.setAttribute("aria-label", b.title);
+    input.focus();
+  };
+  input.after(b);
+}
+["lgPass", "suPass"].forEach((id) => addEye(document.getElementById(id)));
+
 async function login(user, sub, pw) {
   return (await sessionCall("/login", { account: user.trim().toLowerCase() + "@" + sub.trim().toLowerCase(), password: pw })).identity;
 }

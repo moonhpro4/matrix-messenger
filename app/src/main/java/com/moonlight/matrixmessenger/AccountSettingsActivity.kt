@@ -22,6 +22,8 @@ class AccountSettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_account_settings)
+        for (id in intArrayOf(R.id.usernameChangePasswordInput, R.id.oldPasswordInput, R.id.newPasswordInput, R.id.deletePasswordInput))
+            PasswordEye.attach(findViewById(id))
 
         currentUsername = intent.getStringExtra("username") ?: "unknown"
         statusText = findViewById(R.id.statusText)
