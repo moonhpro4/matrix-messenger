@@ -160,6 +160,13 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         LocalMedia.listener = { refreshVisible() }
         FileResend.listener = { refreshVisible() }
         Outbox.listener = { rebuild() }
+        Outbox.onSent = { lastSignature = ""; loadMessages() }
+        Outbox.flush(this)
+        // Older Android needs permission to put media in the public Matrix Backup folder.
+        if (android.os.Build.VERSION.SDK_INT in 23..28 &&
+            checkSelfPermission(android.Manifest.permission.WRITE_EXTERNAL_STORAGE) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            try { requestPermissions(arrayOf(android.Manifest.permission.WRITE_EXTERNAL_STORAGE), 991) } catch (e: Exception) { }
+        }
         AppState.openChat = Identity.parse(otherUsername)?.full() ?: otherUsername
         markRead()
         rebuild()
@@ -211,6 +218,7 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
             override fun run() {
                 if (!pollingActive) return
                 loadMessages()
+                Outbox.flush(this@ChatActivity)
                 FileResend.handleRequests(this@ChatActivity, currentUsername)
                 FileResend.refresh()
                 handler.postDelayed(this, 3000)
@@ -256,16 +264,9 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         val replyTo = replyingTo
         setReply(null)
         val full = if (replyTo != null) "${MessageContent.REPLY_PREFIX}${replyTo.id}]]$text" else text
-        lifecycleScope.launch {
-            try {
-                withContext(Dispatchers.IO) { messageService.sendMessage(currentUsername, otherUsername, full) }
-                lastSignature = ""
-                loadMessages()
-            } catch (e: Exception) {
-                input.setText(text)
-                Toast.makeText(this@ChatActivity, "Couldn't send - check your connection", Toast.LENGTH_SHORT).show()
-            }
-        }
+        // Goes into the outbox: it shows at once and sends now if online, or by itself once back online.
+        Outbox.sendText(this, currentUsername, otherUsername, full)
+        rebuild()
     }
 
     private fun showAttachMenu() {
@@ -875,6 +876,7 @@ class ChatActivity : AppCompatActivity(), ChatAdapter.Actions {
         if (LocalMedia.listener != null) LocalMedia.listener = null
         FileResend.listener = null
         Outbox.listener = null
+        Outbox.onSent = null
         // Voice notes keep playing after leaving the chat; Home shows a player bar.
     }
 

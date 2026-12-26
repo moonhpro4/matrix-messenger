@@ -27,7 +27,7 @@ import java.util.Locale
 
 sealed class ChatItem {
     data class Day(val label: String) : ChatItem()
-    data class Msg(val message: ChatMessage, val content: MessageContent) : ChatItem()
+    data class Msg(val message: ChatMessage, val content: MessageContent, val pending: Boolean = false) : ChatItem()
     data class Sending(val pending: Outbox.Pending) : ChatItem()
 }
 
@@ -91,7 +91,12 @@ class ChatAdapter(
             }
             for (p in sending) {
                 addDay(p.createdAt)
-                out.add(ChatItem.Sending(p))
+                if (p.kind == Outbox.Kind.TEXT) {
+                    val synthetic = ChatMessage(p.localId, p.from, p.text, p.createdAt)
+                    out.add(ChatItem.Msg(synthetic, MessageContent.parse(p.text), pending = true))
+                } else {
+                    out.add(ChatItem.Sending(p))
+                }
             }
             return out
         }
@@ -223,7 +228,7 @@ class ChatAdapter(
         val m = item.message
         val outgoing = m.from == me
         placeBubble(v, outgoing)
-        bindMeta(v, m.timestamp, outgoing, edited = m.edited)
+        bindMeta(v, m.timestamp, outgoing, sending = item.pending, edited = m.edited)
         when (val c = item.content) {
             is MessageContent.Text -> {
                 val deleted = MessageContent.isDeleted(m.text)
@@ -267,6 +272,29 @@ class ChatAdapter(
             is MessageContent.Image -> bindImage(v, m, outgoing, c)
             is MessageContent.Contact -> bindContact(v, m, c)
         }
+        if (item.pending) bindPendingText(v, item)
+    }
+
+    // A text still in the outbox (offline, or sending): show it as "sending", let it be retried
+    // or cancelled, and don't offer server actions (edit/delete) that haven't happened yet.
+    private fun bindPendingText(v: View, item: ChatItem.Msg) {
+        val p = Outbox.find(item.message.id)
+        if (p != null && p.failed) v.findViewById<TextView>(R.id.timeText).text = "Not sent · tap to retry"
+        val tv = v.findViewById<TextView>(R.id.messageText)
+        tv.autoLinkMask = 0
+        tv.movementMethod = null
+        val tap = { if (p != null && p.failed) Outbox.retry(context, p) }
+        v.setOnClickListener { tap() }
+        tv.setOnClickListener { tap() }
+        val menu = {
+            if (p != null) AlertDialog.Builder(context)
+                .setItems(if (p.failed) arrayOf("Retry", "Cancel sending") else arrayOf("Cancel sending")) { _, which ->
+                    if (p.failed && which == 0) Outbox.retry(context, p) else Outbox.discard(p)
+                }.show()
+            true
+        }
+        v.setOnLongClickListener { menu() }
+        tv.setOnLongClickListener { menu() }
     }
 
     private fun bindDownloadProgress(v: View, state: LocalMedia.State, fileId: String) {

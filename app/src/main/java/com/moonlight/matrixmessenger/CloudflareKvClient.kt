@@ -97,14 +97,18 @@ class CloudflareKvClient : KvStore {
         return try {
             val status = conn.responseCode
             Session.check(used, status)
-            if (status == 404) {
-                null
-            } else if (status in 200..299) {
-                readStream(conn.inputStream)
-            } else {
-                val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
-                throw RuntimeException("KV GET failed ($status): $errorBody")
+            when {
+                status == 404 -> { KvCache.remove(key); null }
+                status in 200..299 -> readStream(conn.inputStream).also { KvCache.save(key, it) }
+                // A server hiccup (5xx): fall back to the last copy we saw, if any.
+                else -> KvCache.load(key) ?: run {
+                    val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
+                    throw RuntimeException("KV GET failed ($status): $errorBody")
+                }
             }
+        } catch (e: java.io.IOException) {
+            // No connection: show what we last saw instead of failing.
+            KvCache.load(key) ?: throw e
         } finally {
             conn.disconnect()
         }
@@ -136,6 +140,7 @@ class CloudflareKvClient : KvStore {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw RuntimeException("KV PUT failed ($status): $errorBody")
             }
+            KvCache.save(key, value)
         } finally {
             conn.disconnect()
         }
@@ -154,6 +159,7 @@ class CloudflareKvClient : KvStore {
                 val errorBody = conn.errorStream?.let { readStream(it) } ?: ""
                 throw RuntimeException("KV DELETE failed ($status): $errorBody")
             }
+            KvCache.remove(key)
         } finally {
             conn.disconnect()
         }

@@ -89,82 +89,86 @@ object LocalMedia {
         else -> State.WAITING
     }
 
-    // ---------- voice messages: a copy in Documents/Matrix Messenger/Voice Messages ----------
-    // (Android 10 and up.) The app plays its own copy; this one is for you, and it stays
-    // even if the app is uninstalled. Deleting the message or chat removes it too.
-    private fun voiceKey(fileId: String) = "voiceDoc:$fileId"
+    // ---------- a copy in a "Matrix Backup" folder you can see ----------
+    // Videos and subtitles (.srt) go to Matrix Backup/Movies; music, audio, voice notes and
+    // everything else go to Matrix Backup. It stays even if the app is uninstalled, and it's
+    // written once per file. On Android 10+ it needs no permission.
+    private const val BACKUP = "Matrix Backup"
+    private fun backupKey(fileId: String) = "backup:$fileId"
 
-    private fun mediaKey(fileId: String) = "mediaDoc:$fileId"
     private val VIDEO_EXT = setOf("mp4", "m4v", "mov", "mkv", "webm", "3gp", "3g2", "avi", "flv", "ts", "mts", "m2ts", "mpg", "mpeg", "wmv")
-    private val MUSIC_EXT = setOf("mp3", "m4a", "aac", "wav", "ogg", "oga", "opus", "flac", "wma", "amr", "mid", "midi")
     private fun extOf(name: String) = name.substringAfterLast('.', "").lowercase()
 
-    // Copies a saved file into Documents/Matrix Messenger/<folder> so it's yours to keep, even
-    // if the app is uninstalled. Runs once per file (it remembers the saved copy's location).
-    private fun exportToDocuments(app: Context, prefKey: String, displayName: String, folder: String, mimes: List<String>, file: File) {
-        if (android.os.Build.VERSION.SDK_INT < 29) return
-        if (prefs(app).getString(prefKey, null) != null) return
-        scope.launch {
-            val resolver = app.contentResolver
-            val collection = android.provider.MediaStore.Files.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
-            for (mime in mimes) {
-                try {
-                    val values = android.content.ContentValues().apply {
-                        put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                        put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
-                        put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Documents/Matrix Messenger/$folder")
-                    }
-                    val uri = resolver.insert(collection, values) ?: continue
-                    try {
-                        resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
-                    } catch (e: Exception) {
-                        resolver.delete(uri, null, null)
-                        continue
-                    }
-                    prefs(app).edit().putString(prefKey, uri.toString()).apply()
-                    return@launch
-                } catch (e: Exception) {
-                    // Some phones only accept a general type in Documents: try that next.
-                }
-            }
-        }
+    private fun guessMime(ext: String): String = when (ext) {
+        in VIDEO_EXT -> "video/" + when (ext) { "mov" -> "quicktime"; "mkv" -> "x-matroska"; "avi" -> "x-msvideo"; "3gp", "3g2" -> "3gpp"; "m4v" -> "mp4"; else -> ext }
+        "mp3" -> "audio/mpeg"; "m4a", "aac" -> "audio/mp4"; "wav" -> "audio/x-wav"
+        "ogg", "oga", "opus" -> "audio/ogg"; "flac" -> "audio/flac"; "amr" -> "audio/amr"; "wma" -> "audio/x-ms-wma"
+        "mid", "midi" -> "audio/midi"
+        "srt" -> "application/x-subrip"
+        "jpg", "jpeg" -> "image/jpeg"; "png" -> "image/png"; "gif" -> "image/gif"; "webp" -> "image/webp"
+        "pdf" -> "application/pdf"
+        else -> "application/octet-stream"
     }
 
-    fun exportVoice(context: Context, fileId: String, file: File, who: String?) {
-        val app = context.applicationContext
-        val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.US).format(java.util.Date(file.lastModified()))
-        val label = safeName(if (who.isNullOrBlank()) stamp else "$stamp $who").replace("@", " at ")
-        exportToDocuments(app, voiceKey(fileId), "$label - $fileId.m4a", "Voice Messages", listOf("audio/mp4", "application/octet-stream"), file)
-    }
-
-    // Received videos go to Documents/Matrix Messenger/Videos, music to .../Music. Other
-    // file types aren't copied out (they stay inside the app only).
-    fun exportMedia(context: Context, fileId: String, file: File, name: String) {
-        val app = context.applicationContext
-        val ext = extOf(name)
-        val folder: String
-        val mime: String
-        when {
-            VIDEO_EXT.contains(ext) -> { folder = "Videos"; mime = "video/" + when (ext) { "mov" -> "quicktime"; "mkv" -> "x-matroska"; "avi" -> "x-msvideo"; else -> ext } }
-            MUSIC_EXT.contains(ext) -> { folder = "Music"; mime = "audio/" + when (ext) { "m4a" -> "mp4"; "mp3" -> "mpeg"; else -> ext } }
-            else -> return
-        }
-        val base = safeName(name.substringBeforeLast('.', name))
-        exportToDocuments(app, mediaKey(fileId), "$base - $fileId.$ext", folder, listOf(mime, "application/octet-stream"), file)
-    }
-
-    // Both voice and video/music go to the right folder, by their file name.
+    // Both voice and every other media file go to the right place, by their name.
     private fun exportAny(context: Context, fileId: String, file: File, name: String, who: String?) {
-        // Only voice messages are copied to Documents; videos and music stay on the cloud and in the app.
-        if (name == "voice.m4a") exportVoice(context, fileId, file, who)
+        val app = context.applicationContext
+        if (prefs(app).getString(backupKey(fileId), null) != null) return
+        val ext = extOf(name)
+        val toMovies = ext in VIDEO_EXT || ext == "srt"
+        val display: String
+        val mime: String
+        if (name == "voice.m4a") {
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd HH.mm", java.util.Locale.US).format(java.util.Date(file.lastModified()))
+            display = safeName((if (who.isNullOrBlank()) stamp else "$stamp $who").replace("@", " at ")) + " - $fileId.m4a"
+            mime = "audio/mp4"
+        } else {
+            val base = safeName(name.substringBeforeLast('.', name))
+            display = base + " - " + fileId + (if (ext.isBlank()) "" else ".$ext")
+            mime = guessMime(ext)
+        }
+        scope.launch { saveToBackup(app, backupKey(fileId), display, toMovies, mime, file) }
+    }
+
+    private fun saveToBackup(app: Context, prefKey: String, display: String, toMovies: Boolean, mime: String, file: File) {
+        if (prefs(app).getString(prefKey, null) != null) return
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                val resolver = app.contentResolver
+                val collection = android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                val values = android.content.ContentValues().apply {
+                    put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, display)
+                    put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mime)
+                    put(android.provider.MediaStore.MediaColumns.RELATIVE_PATH, "Download/$BACKUP" + if (toMovies) "/Movies" else "")
+                    put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1)
+                }
+                val uri = resolver.insert(collection, values) ?: return
+                try {
+                    resolver.openOutputStream(uri)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+                    resolver.update(uri, android.content.ContentValues().apply { put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+                } catch (e: Exception) {
+                    try { resolver.delete(uri, null, null) } catch (x: Exception) { }
+                    return
+                }
+                prefs(app).edit().putString(prefKey, uri.toString()).apply()
+            } else {
+                // Older Android: straight into the public Downloads folder (needs the storage permission).
+                val base = File(android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS), BACKUP + if (toMovies) "/Movies" else "")
+                base.mkdirs()
+                val dest = File(base, display)
+                file.inputStream().use { i -> dest.outputStream().use { o -> i.copyTo(o) } }
+                prefs(app).edit().putString(prefKey, dest.absolutePath).apply()
+            }
+        } catch (e: Exception) { /* no permission or no space: the in-app copy still works */ }
     }
 
     private fun removeExported(context: Context, fileId: String) {
-        for (key in listOf(voiceKey(fileId), mediaKey(fileId))) {
-            val uri = prefs(context).getString(key, null) ?: continue
-            try { context.contentResolver.delete(Uri.parse(uri), null, null) } catch (e: Exception) { }
-            prefs(context).edit().remove(key).apply()
-        }
+        val value = prefs(context).getString(backupKey(fileId), null) ?: return
+        try {
+            if (value.startsWith("content:")) context.contentResolver.delete(Uri.parse(value), null, null)
+            else File(value).delete()
+        } catch (e: Exception) { }
+        prefs(context).edit().remove(backupKey(fileId)).apply()
     }
 
     // Total bytes of media saved inside the app (used for the weekly storage check).
@@ -177,8 +181,10 @@ object LocalMedia {
         dir(app).listFiles()?.forEach { it.delete() }
         index.clear()
         val p = prefs(app)
-        val keys = p.all.keys.filter { it.startsWith("voiceDoc:") || it.startsWith("mediaDoc:") }
-        for (k in keys) p.getString(k, null)?.let { try { app.contentResolver.delete(Uri.parse(it), null, null) } catch (e: Exception) { } }
+        val keys = p.all.keys.filter { it.startsWith("backup:") || it.startsWith("voiceDoc:") || it.startsWith("mediaDoc:") }
+        for (k in keys) p.getString(k, null)?.let { v ->
+            try { if (v.startsWith("content:")) app.contentResolver.delete(Uri.parse(v), null, null) else File(v).delete() } catch (e: Exception) { }
+        }
         p.edit().apply { keys.forEach { remove(it) } }.apply()
         notifyChanged()
     }
