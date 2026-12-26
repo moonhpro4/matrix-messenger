@@ -75,6 +75,11 @@ object AdminService {
         call(context, "POST", "/ban", JSONObject().put("identity", identity).put("banned", on).put("reason", reason))
     }
 
+    // Sets a new password for an account (reset, never shown). Its other sessions stop.
+    fun setPassword(context: Context, identity: String, newPassword: String) {
+        call(context, "POST", "/setpassword", JSONObject().put("identity", identity).put("newPassword", newPassword))
+    }
+
     // Deletes the account and everything it owns, for good.
     fun deleteAccount(context: Context, identity: String) {
         call(context, "POST", "/delete", JSONObject().put("identity", identity))

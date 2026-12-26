@@ -140,7 +140,8 @@ class AdminActivity : AppCompatActivity() {
             options.add("Add as contact" to { addContact(u.identity) })
             options.add((if (u.verified) "Remove verified badge" else "Verify") to { setVerified(u, !u.verified) })
             options.add((if (u.banned) "Unban" else "Ban") to { if (u.banned) setBanned(u, false, "") else confirmBan(u) })
-            options.add("Delete account permanently" to { confirmDelete(u) })
+            options.add("Set a new password" to { setPassword(u) })
+        options.add("Delete account permanently" to { confirmDelete(u) })
         }
         options.add("Info" to { showInfo(u) })
         AlertDialog.Builder(this)
@@ -192,6 +193,35 @@ class AdminActivity : AppCompatActivity() {
             .setMessage("They'll be logged out and won't be able to log in. You can unban them any time.")
             .setView(box)
             .setPositiveButton("Ban") { _, _ -> setBanned(u, true, reason.text.toString().trim()) }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun setPassword(u: AdminService.User) {
+        val input = EditText(this).apply { hint = "New password (6+ characters)"; inputType = InputType.TYPE_CLASS_TEXT }
+        val box = FrameLayout(this).apply {
+            val pad = (20 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+            addView(input)
+        }
+        AlertDialog.Builder(this)
+            .setTitle("New password for ${u.identity}")
+            .setMessage("They can log in with this right away. You won't see their old password — nobody can.")
+            .setView(box)
+            .setPositiveButton("Set password") { _, _ ->
+                val pw = input.text.toString().trim()
+                if (pw.length < 6) { Toast.makeText(this, "Password must be at least 6 characters", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                lifecycleScope.launch {
+                    try {
+                        withContext(Dispatchers.IO) { AdminService.setPassword(this@AdminActivity, u.identity, pw) }
+                        Toast.makeText(this@AdminActivity, "New password set for ${u.identity}", Toast.LENGTH_LONG).show()
+                    } catch (e: AdminService.NeedLogin) {
+                        askPassword()
+                    } catch (e: Exception) {
+                        Toast.makeText(this@AdminActivity, e.message ?: "Couldn't set the password", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
             .setNegativeButton("Cancel", null)
             .show()
     }
