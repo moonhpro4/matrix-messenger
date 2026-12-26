@@ -131,6 +131,7 @@ class ChatAdapter(
     override fun getItemViewType(position: Int): Int = when (val item = items[position]) {
         is ChatItem.Day -> T_DAY
         is ChatItem.Sending -> when (item.pending.kind) {
+            Outbox.Kind.TEXT -> T_TEXT
             Outbox.Kind.VOICE -> T_VOICE
             Outbox.Kind.GIF, Outbox.Kind.STICKER -> T_IMAGE
             Outbox.Kind.FILE -> fileType(item.pending.name, item.pending.mime)
@@ -686,6 +687,7 @@ class ChatAdapter(
             true
         }
         when (p.kind) {
+            Outbox.Kind.TEXT -> { /* text shows as a normal bubble, not here */ }
             Outbox.Kind.VOICE -> {
                 v.findViewById<WaveformView>(R.id.waveform).apply { setBars(p.waveform); progress = 0f; onSeek = null }
                 v.findViewById<TextView>(R.id.durationText).text = MessageContent.formatDuration(p.durationMs)
