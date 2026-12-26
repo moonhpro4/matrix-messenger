@@ -2675,6 +2675,7 @@ async function openAdmin() {
       <img class="av" src="${avatarSrc(u.identity)}" alt="">
       <div class="who"><b>${esc(u.name || (parseId(u.identity) || {}).user || u.identity)}${u.official ? '<span class="tag o">OFFICIAL</span>' : ""}${u.verified ? '<span class="tag v">✓ VERIFIED</span>' : ""}${u.banned ? '<span class="tag b">BANNED</span>' : ""}</b><small>${esc(u.identity)}</small></div>
       <div class="acts">${u.official ? "" : `<button data-a="msg" data-i="${i}">Message</button><button data-a="add" data-i="${i}">Add</button>
+        <button data-a="password" data-i="${i}">Password</button>
         <button data-a="verify" data-i="${i}">${u.verified ? "Unverify" : "Verify"}</button>
         <button data-a="ban" data-i="${i}" class="${u.banned ? "" : "danger"}">${u.banned ? "Unban" : "Ban"}</button>
         <button data-a="delete" data-i="${i}" class="danger">Delete</button>`}</div></div>`).join("")
@@ -2705,6 +2706,15 @@ async function openAdmin() {
         await adminCall("POST", "/verify", { identity: u.identity, verified: !u.verified });
         u.verified = !u.verified;
         toast((u.verified ? "Verified " : "Badge removed: ") + u.identity);
+      }
+      if (a === "password") {
+        const np = await dialog("Set a new password for " + u.identity,
+          '<p>They can log in with this right away. You will not see their old password \u2014 nobody can.</p><label class="field"><input type="text" autocapitalize="off" autocomplete="off" placeholder="New password (6+ characters)"></label>',
+          [{ label: "Cancel", value: null }, { label: "Set password", primary: true }]);
+        if (np === null) return;
+        if (np.trim().length < 6) return toast("Password must be at least 6 characters.");
+        await adminCall("POST", "/setpassword", { identity: u.identity, newPassword: np.trim() });
+        return toast("New password set for " + u.identity);
       }
       if (a === "delete") {
         const typed = await dialog("Delete " + u.identity + " for good?",
